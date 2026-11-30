@@ -36,7 +36,11 @@ public sealed record ConsoleReadModel(
     IReadOnlyList<ConsoleErrorRowRaw> ErrorRows,
     IReadOnlyList<ConsoleMonthRaw> Months,
     int TrialUsers,
-    int PayingUsers);
+    int PayingUsers,
+    int GrantedUsers,
+    int ExpiredUsers,
+    int LapsedUsers,
+    int BlockedUsers);
 
 public sealed record ConsoleMonthRaw(
     string CompetenceYm,

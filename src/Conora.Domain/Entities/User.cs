@@ -29,6 +29,9 @@ public class User : ModelBase
 
     public bool OnboardingCompleted { get; private set; }
 
+    /// <summary>Welcome clip shown once. Accounts that finished onboarding before the clip existed stay false until they watch it.</summary>
+    public bool WelcomeVideoSeen { get; private set; }
+
     /// <summary>
     /// Training student (Leomar Campos course purchase): 90-day tasting.
     /// Everyone else gets 7 days. Not a store SKU — AccessPolicy resolves length.
@@ -48,8 +51,10 @@ public class User : ModelBase
     public DateTime? ComplimentaryAccessUntilUtc { get; private set; }
     public string ThemeId { get; private set; } = ThemeCatalog.Clareza;
     public bool QuietMode { get; private set; }
-    /// <summary>When false, Conora system e-mails are not sent (user opt-out).</summary>
+    /// <summary>When false, Conora system e-mails are not sent (user opt-out). On for new accounts.</summary>
     public bool EmailsEnabled { get; private set; } = true;
+    /// <summary>When true, Conora may send WhatsApp notices and invites to the paired number. On for new accounts.</summary>
+    public bool WhatsAppNoticesEnabled { get; private set; } = true;
     public int ReserveTargetMonths { get; private set; } = 6;
     public int MonthCloseDay { get; private set; } = 1;
     public bool IncludeAbsoluteValuesInRetrospective { get; private set; }
@@ -262,7 +267,13 @@ public class User : ModelBase
         Longitude = longitude;
     }
 
-    public void CompleteOnboarding() => OnboardingCompleted = true;
+    public void CompleteOnboarding()
+    {
+        OnboardingCompleted = true;
+        WelcomeVideoSeen = true;
+    }
+
+    public void MarkWelcomeVideoSeen() => WelcomeVideoSeen = true;
 
     public void SetTrainingStudent(bool isTrainingStudent) => IsTrainingStudent = isTrainingStudent;
 
@@ -296,7 +307,8 @@ public class User : ModelBase
         bool voiceEntryConfirm = true,
         int budgetAlertPercent = 70,
         bool photoEvolutionEnabled = true,
-        bool homeJourneyTimelineEnabled = true)
+        bool homeJourneyTimelineEnabled = true,
+        bool whatsAppNoticesEnabled = true)
     {
         var errors = new Dictionary<string, string[]>();
         var theme = ThemeCatalog.Normalize(themeId);
@@ -320,6 +332,7 @@ public class User : ModelBase
         VoiceEntryConfirm = voiceEntryConfirm;
         BudgetAlertPercent = budgetAlertPercent;
         PhotoEvolutionEnabled = photoEvolutionEnabled;
+        WhatsAppNoticesEnabled = whatsAppNoticesEnabled;
         if (!homeJourneyTimelineEnabled)
         {
             HomeJourneyDisplay = HomeJourneyClosed;

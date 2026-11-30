@@ -74,7 +74,18 @@ public sealed record ConsoleUserAccessResponse(
     IReadOnlyList<string> SharedMonths,
     string? Phone,
     string? Municipio,
-    string? Uf);
+    string? Uf,
+    string AccessGroup);
+
+public sealed record LiveBroadcastRequest(
+    string Template,
+    IReadOnlyList<Guid> UserIds,
+    string EventName,
+    string? Date,
+    string? Time,
+    string UrlSuffix);
+
+public sealed record LiveBroadcastResult(int Targeted, int Sent, int Skipped, int Failed, string? Detail);
 
 public sealed record SetUserPlanRequest(PlanKind Plan);
 

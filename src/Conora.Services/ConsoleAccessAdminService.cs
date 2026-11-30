@@ -142,8 +142,8 @@ public sealed class ConsoleAccessAdminService
         return users.Select(user =>
         {
             byUser.TryGetValue(user.Id, out var rows);
-            var (plan, inTrial, tastingEnds) = Describe(user, rows ?? [], now);
-            return ToResponse(user, plan, inTrial, tastingEnds, sharedWithLeomar.GetValueOrDefault(user.Id) ?? []);
+            var (plan, inTrial, tastingEnds, accessGroup) = Describe(user, rows ?? [], now);
+            return ToResponse(user, plan, inTrial, tastingEnds, sharedWithLeomar.GetValueOrDefault(user.Id) ?? [], accessGroup);
         }).ToList();
     }
 
@@ -184,7 +184,7 @@ public sealed class ConsoleAccessAdminService
         return rows[0];
     }
 
-    private static (string Plan, bool InTrial, DateTime TastingEndsAt) Describe(
+    private static (string Plan, bool InTrial, DateTime TastingEndsAt, string AccessGroup) Describe(
         User user,
         IReadOnlyList<WorkspaceSubscription> subscriptions,
         DateTime now)
@@ -203,7 +203,16 @@ public sealed class ConsoleAccessAdminService
         var start = AccessPolicy.TrialStart(user.CreatedAt);
         var tastingEnds = user.TrialEndsAtUtc
             ?? start.AddDays(AccessPolicy.TrialDaysFor(user.IsTrainingStudent));
-        return (plan, state.Phase == AccessPhase.Trial, tastingEnds);
+        var accessGroup = state.Phase switch
+        {
+            AccessPhase.Trial => "trial",
+            AccessPhase.Subscribed => "subscribed",
+            AccessPhase.Granted => "granted",
+            AccessPhase.Expired => "expired",
+            AccessPhase.Grace => "lapsed",
+            _ => now < state.BlockAt ? "lapsed" : "blocked"
+        };
+        return (plan, state.Phase == AccessPhase.Trial, tastingEnds, accessGroup);
     }
 
     private static ConsoleUserAccessResponse ToResponse(
@@ -211,7 +220,8 @@ public sealed class ConsoleAccessAdminService
         string plan,
         bool inTrial,
         DateTime tastingEndsAt,
-        IReadOnlyList<string> sharedMonths)
+        IReadOnlyList<string> sharedMonths,
+        string accessGroup)
         => new(
             user.Id,
             user.Name,
@@ -226,5 +236,6 @@ public sealed class ConsoleAccessAdminService
             sharedMonths,
             user.Phone,
             user.Municipio,
-            user.Uf);
+            user.Uf,
+            accessGroup);
 }

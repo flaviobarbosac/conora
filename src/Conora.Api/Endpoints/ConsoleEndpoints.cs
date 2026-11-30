@@ -50,6 +50,18 @@ public static class ConsoleEndpoints
             return Results.Ok(result);
         }).WithTags("Console").RequireAuthorization();
 
+        app.MapPost("/console/whatsapp/live", async (
+            HttpContext http,
+            LiveBroadcastRequest request,
+            WhatsAppLiveBroadcastService service,
+            CancellationToken ct) =>
+        {
+            if (!IsConsoleOperator(http))
+                return Forbidden();
+
+            return Results.Ok(await service.SendAsync(request, ct));
+        }).WithTags("Console").RequireAuthorization();
+
         app.MapGet("/console/users/registered", async (
             HttpContext http,
             ConsoleAccessAdminService service,

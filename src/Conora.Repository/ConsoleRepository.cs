@@ -203,7 +203,11 @@ public sealed class ConsoleRepository : IConsoleRepository
                 .ToList(),
             months,
             access.Trial,
-            access.Paying);
+            access.Paying,
+            access.Granted,
+            access.Expired,
+            access.Lapsed,
+            access.Blocked);
     }
 
     private async Task<List<ConsoleMonthRaw>> HistoryAsync(
@@ -599,7 +603,7 @@ public sealed class ConsoleRepository : IConsoleRepository
         return null;
     }
 
-    private async Task<(int Trial, int Paying)> CountAccessAsync(
+    private async Task<(int Trial, int Paying, int Granted, int Expired, int Lapsed, int Blocked)> CountAccessAsync(
         IReadOnlyList<UserRow> users,
         DateTime now,
         CancellationToken ct)
@@ -617,6 +621,10 @@ public sealed class ConsoleRepository : IConsoleRepository
         var course = await CourseAccessAsync(now, ct);
         var trial = 0;
         var paying = 0;
+        var granted = 0;
+        var expired = 0;
+        var lapsed = 0;
+        var blocked = 0;
         foreach (var user in users)
         {
             own.TryGetValue(user.Id, out var subscription);
@@ -631,15 +639,36 @@ public sealed class ConsoleRepository : IConsoleRepository
                 trialOverride,
                 user.ComplimentaryIndefinite,
                 user.ComplimentaryUntilUtc);
-            if (state.Phase != AccessPhase.Subscribed && hotmart.ExportUntilUtc is not null)
+            var exportBlock = state.Phase != AccessPhase.Subscribed && hotmart.ExportUntilUtc is not null;
+            if (exportBlock)
                 state = new AccessState(AccessPhase.Blocked, state.TrialEndsAt, state.BlockAt);
-            if (state.Phase == AccessPhase.Trial)
-                trial++;
-            else if (state.Phase == AccessPhase.Subscribed)
-                paying++;
+            switch (state.Phase)
+            {
+                case AccessPhase.Trial:
+                    trial++;
+                    break;
+                case AccessPhase.Subscribed:
+                    paying++;
+                    break;
+                case AccessPhase.Granted:
+                    granted++;
+                    break;
+                case AccessPhase.Expired:
+                    expired++;
+                    break;
+                case AccessPhase.Grace:
+                    lapsed++;
+                    break;
+                default:
+                    if (!exportBlock && now < state.BlockAt)
+                        lapsed++;
+                    else
+                        blocked++;
+                    break;
+            }
         }
 
-        return (trial, paying);
+        return (trial, paying, granted, expired, lapsed, blocked);
     }
 
     private async Task<Dictionary<string, (DateTime? TrialEndsAt, DateTime? ExportUntilUtc)>> CourseAccessAsync(

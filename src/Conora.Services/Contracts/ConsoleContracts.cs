@@ -26,7 +26,11 @@ public sealed record ConsoleKpisResponse(
     IReadOnlyList<ConsoleErrorRowResponse> ErrorRows,
     IReadOnlyList<ConsoleMonthResponse> Months,
     int TrialUsers,
-    int PayingUsers);
+    int PayingUsers,
+    int GrantedUsers,
+    int ExpiredUsers,
+    int LapsedUsers,
+    int BlockedUsers);
 
 public sealed record ConsoleMonthResponse(
     string CompetenceYm,

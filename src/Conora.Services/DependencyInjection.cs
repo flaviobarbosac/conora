@@ -16,6 +16,7 @@ public static class DependencyInjection
         services.AddScoped<ConsoleService>();
         services.AddScoped<ConsoleGeoService>();
         services.AddScoped<ConsoleAccessAdminService>();
+        services.AddScoped<WhatsAppLiveBroadcastService>();
         services.AddScoped<JourneyService>();
         services.AddScoped<AuthService>();
         services.AddScoped<LgpdService>();

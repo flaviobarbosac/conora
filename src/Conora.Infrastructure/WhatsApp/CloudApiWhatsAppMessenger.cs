@@ -57,6 +57,64 @@ public sealed class CloudApiWhatsAppMessenger : IWhatsAppMessenger
         }
     }
 
+    public async Task<WhatsAppSendResult> SendTemplateAsync(
+        string phoneE164,
+        string templateName,
+        IReadOnlyList<string> bodyParameters,
+        string? buttonUrlSuffix,
+        CancellationToken ct)
+    {
+        if (!IsConfigured)
+            return new WhatsAppSendResult(false, "WhatsApp não configurado.");
+
+        var to = Regex.Replace(phoneE164, @"\D", "");
+        if (string.IsNullOrWhiteSpace(to))
+            return new WhatsAppSendResult(false, "Telefone inválido.");
+
+        var components = new List<object>
+        {
+            new
+            {
+                type = "body",
+                parameters = bodyParameters.Select(text => new { type = "text", text }).ToArray()
+            }
+        };
+        if (!string.IsNullOrWhiteSpace(buttonUrlSuffix))
+        {
+            components.Add(new
+            {
+                type = "button",
+                sub_type = "url",
+                index = "0",
+                parameters = new[] { new { type = "text", text = buttonUrlSuffix } }
+            });
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{_phoneNumberId}/messages");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
+        request.Content = JsonContent.Create(new
+        {
+            messaging_product = "whatsapp",
+            to,
+            type = "template",
+            template = new
+            {
+                name = templateName,
+                language = new { code = "pt_BR" },
+                components
+            }
+        });
+
+        using var response = await _http.SendAsync(request, ct);
+        if (response.IsSuccessStatusCode)
+            return new WhatsAppSendResult(true, null);
+
+        var body = await response.Content.ReadAsStringAsync(ct);
+        _logger.LogWarning("WhatsApp template {Template} failed for {Phone}: {Status} {Body}", templateName, phoneE164, (int)response.StatusCode, body);
+        var detail = body.Length <= 280 ? body : body[..280];
+        return new WhatsAppSendResult(false, detail);
+    }
+
     public async Task<(byte[] Bytes, string MimeType)?> DownloadMediaAsync(string mediaId, CancellationToken ct)
     {
         if (!IsConfigured || string.IsNullOrWhiteSpace(mediaId))

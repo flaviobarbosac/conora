@@ -30,6 +30,7 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.AppleId).HasMaxLength(100);
         builder.Property(u => u.EmailVerified).IsRequired();
         builder.Property(u => u.OnboardingCompleted).IsRequired();
+        builder.Property(u => u.WelcomeVideoSeen).IsRequired().HasDefaultValue(false);
         builder.Property(u => u.IsTrainingStudent).IsRequired().HasDefaultValue(false);
         builder.Property(u => u.TrialEndsAtUtc);
         builder.Property(u => u.TrialEndingNoticeForUtc);
@@ -38,6 +39,7 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.ThemeId).IsRequired().HasMaxLength(40);
         builder.Property(u => u.QuietMode).IsRequired();
         builder.Property(u => u.EmailsEnabled).IsRequired().HasDefaultValue(true);
+        builder.Property(u => u.WhatsAppNoticesEnabled).IsRequired().HasDefaultValue(true);
         builder.Property(u => u.ReserveTargetMonths).IsRequired();
         builder.Property(u => u.MonthCloseDay).IsRequired();
         builder.Property(u => u.IncludeAbsoluteValuesInRetrospective).IsRequired();
