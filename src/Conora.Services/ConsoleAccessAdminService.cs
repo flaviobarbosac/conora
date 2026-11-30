@@ -223,5 +223,8 @@ public sealed class ConsoleAccessAdminService
             plan,
             inTrial,
             tastingEndsAt,
-            sharedMonths);
+            sharedMonths,
+            user.Phone,
+            user.Municipio,
+            user.Uf);
 }

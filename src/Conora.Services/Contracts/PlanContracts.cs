@@ -71,7 +71,10 @@ public sealed record ConsoleUserAccessResponse(
     string Plan,
     bool InTrial,
     DateTime TastingEndsAt,
-    IReadOnlyList<string> SharedMonths);
+    IReadOnlyList<string> SharedMonths,
+    string? Phone,
+    string? Municipio,
+    string? Uf);
 
 public sealed record SetUserPlanRequest(PlanKind Plan);
 
