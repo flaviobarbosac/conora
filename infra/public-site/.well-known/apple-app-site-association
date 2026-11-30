@@ -5,6 +5,8 @@
       {
         "appID": "N2JF8644LJ.br.com.conora.app",
         "paths": [
+          "/app",
+          "/app/",
           "/app/validar-email*",
           "/app/redefinir-senha*"
         ]

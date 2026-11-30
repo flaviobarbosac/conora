@@ -445,6 +445,8 @@ public sealed class DashboardService
     {
         if (alreadySeen || !_whatsApp.IsConfigured)
             return;
+        if (!await _family.AllowsWhatsAppNoticesAsync(ct))
+            return;
 
         const string waCode = "MONTH_CLOSE_WA";
         var waSeen = await _repo.AnyAsync<AlertSeen>(

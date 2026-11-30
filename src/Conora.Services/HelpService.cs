@@ -36,7 +36,7 @@ public sealed class HelpService
         new("conta-bancaria-app", "Conta bancária no app",
             "Identifica de onde saiu ou para onde foi o lançamento. Não é extrato nem saldo do banco. O número mostrado no app é o acumulado dos lançamentos no Conora, por competência."),
         new("raio-x", "Raio-X",
-            "Visão do mês: previsto, realizado e % do previsto. Na raiz mostra Renda, Despesa e Patrimônio; o clique desce a cadeia até o item lançado."),
+            "Visão do mês: previsto, realizado e % do previsto. No topo, Total de despesas soma o que já foi gasto, antes do Gastável. O clique desce a cadeia até o item lançado."),
         new("orcamento-cadastro", "Orçamento (cadastro)",
             "Tela para informar o valor planejado de cada conta, salvar, copiar o mês anterior e ver o ano."),
         new("inicio-rateio", "Início do rateio",
@@ -71,8 +71,8 @@ public sealed class HelpService
             "O Conora assume Família como padrão: categorias novas nascem Família; Orçamento e Raio-X abrem na visão Família. Pessoal é a exceção (opt-out), não a regra."),
         new("responsavel-orcamento", "Responsável pelo orçamento",
             "No grupo familiar, só essa pessoa edita o planejado consolidado e convida novos membros. Quem está sozinho convida e edita o próprio orçamento. Se transferir a responsabilidade e sair, quem assumiu passa a convidar."),
-        new("emails-conora", "E-mails do Conora",
-            "Preferência em Configurações. Ligado: você recebe avisos e convites. Desligado: o Conora para de enviar e-mails do sistema (opt-out). Bounce/reclamação do provedor continua protegendo o endereço."),
+        new("emails-conora", "Autorizar recebimento de e-mails",
+            "Preferência em Configurações, Ritmo, caixa Comunicação. Ligado por padrão. Ligado: você recebe avisos e convites. Desligado: o Conora para de enviar e-mails do sistema. Bounce ou reclamação do provedor continua protegendo o endereço."),
         new("visao-familia-pessoal", "Visão Família / Pessoal",
             "Seletor em Orçamento e Raio-X quando você está em grupo. Família (consolidado) soma o que for de escopo Família; Pessoal mostra só as suas contas marcadas como Pessoal."),
         new("onboarding", "Onboarding (jornada Raio X)",
@@ -131,7 +131,7 @@ public sealed class HelpService
         new("raio-x", "Raio-X",
             "Listagem do mês na ordem das categorias. Só visão — o cadastro do planejado fica em Orçamento. Padrão: visão Família quando você está em grupo.",
             [
-                new("Indicadores", "No topo: saldo do mês anterior, renda recebida, descontos, renda gastável, projetos de vida e saldo do mês. Toque nos do meio destaca a seção na lista."),
+                new("Indicadores", "No topo: saldo inicial, renda, descontos sobre a renda, Total de despesas, gastável e saldo do mês. Total de despesas é a soma do que já foi gasto no período e fica antes do Gastável. Toque nos do meio destaca a seção na lista."),
                 new("Visão Família / Pessoal", "Com grupo ativo, o seletor Visão aparece. Família (consolidado) é o padrão e mostra o plano Família-primeiro. Pessoal filtra só as suas categorias de escopo Pessoal."),
                 new("Patrimônio", "Card com ativo, passivo e patrimônio líquido (resultado, não conta)."),
                 new("Projetos de vida", "Quanto foi separado no período, com atalho para Projetos."),
@@ -221,7 +221,8 @@ public sealed class HelpService
                 new("Filtro da lista", "Na própria tela: Todos, Curto, Médio e Longo. Na Home, as barras abrem o filtro correspondente."),
                 new("Escopo pessoal", "Só você vê e edita."),
                 new("Escopo do grupo", "Aparece para os dois; só o dono edita ou apaga. Exige grupo ativo."),
-                new("Lançamento", "Receita nesta conta exige vínculo com o projeto. Se a conta tem um projeto só, o Conora preenche. Se tem mais de um, é preciso escolher antes de salvar. Aporte continua ligado ao projeto e não muda.")
+                new("Lançamento", "Receita nesta conta exige vínculo com o projeto. Se a conta tem um projeto só, o Conora preenche. Se tem mais de um, é preciso escolher antes de salvar. Aporte continua ligado ao projeto e não muda."),
+                new("Pagamento", "Ao registrar um pagamento do projeto, o valor entra no orçamento do mês e também no patrimônio.")
             ]),
 
         new("patrimonio", "Patrimônio",
@@ -283,10 +284,11 @@ public sealed class HelpService
             ]),
 
         new("whatsapp", "WhatsApp",
-            "Lançamentos por mensagem, depois de vincular o número em Configurações.",
+            "Lançamentos por mensagem, depois de vincular o número em Configurações. O link conora.com.br/app abre o aplicativo se ele estiver instalado neste celular. Se não estiver, abre no navegador.",
             [
                 new("Vínculo", "Em Configurações, informe o telefone deste celular e abra a conversa no aparelho."),
                 new("Confirmação", "A mensagem vira rascunho. O lançamento só entra quando você confirma."),
+                new("Abrir o aplicativo", "O endereço conora.com.br/app abre o Conora instalado. Validar e-mail e redefinir senha continuam abrindo o aplicativo do mesmo jeito."),
             ]),
 
         new("ia", "Ian",
@@ -316,7 +318,7 @@ public sealed class HelpService
             "Preferências de cada usuário. Abra pelo item Configurações no rodapé do menu lateral.",
             [
                 new("Modo discreto", "Desligado: mostra jornada e celebrações. Ligado: só números, sem celebrações."),
-                new("E-mails do Conora", "Receber (padrão) ou Não receber. Desligar grava opt-out: o sistema para de enviar avisos e convites para o seu e-mail. Religar remove só o opt-out seu — não apaga bloqueios por bounce ou reclamação do provedor."),
+                new("Autorizar recebimento de e-mails", "Na caixa Comunicação, em Ritmo. Ligado por padrão. Ligado: o sistema envia avisos e convites para o seu e-mail. Desligar grava opt-out. Religar remove só o opt-out seu — não apaga bloqueios por bounce ou reclamação do provedor."),
                 new("O que os e-mails cobrem", "Convites de grupo, avisos de vínculo aceito e outras mensagens transacionais do Conora. Layout com identidade visual do produto."),
                 new("Meta da reserva (meses)", "Quantos meses de despesas essenciais você mira na reserva (1 a 24; padrão 6)."),
                 new("Dia de fechamento do mês", "Dia da competência (1 a 31) em que você costuma fechar o mês. Separado do dia de fechamento do cartão."),

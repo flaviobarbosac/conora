@@ -18,6 +18,12 @@ public sealed partial class FamilyGroupService
 
     private const long MaxPhotoBytes = 2 * 1024 * 1024;
 
+    public async Task<bool> AllowsWhatsAppNoticesAsync(CancellationToken ct)
+    {
+        var user = await RequireUserAsync(ct);
+        return user.WhatsAppNoticesEnabled;
+    }
+
     public async Task<ProfileResponse> GetProfileAsync(CancellationToken ct)
     {
         var user = await RequireUserAsync(ct);
@@ -64,7 +70,8 @@ public sealed partial class FamilyGroupService
             request.VoiceEntryConfirm,
             request.BudgetAlertPercent,
             request.PhotoEvolutionEnabled,
-            request.HomeJourneyTimelineEnabled);
+            request.HomeJourneyTimelineEnabled,
+            request.WhatsAppNoticesEnabled);
         await _uow.SaveChangesAsync(ct);
 
         if (request.EmailsEnabled)
@@ -116,6 +123,14 @@ public sealed partial class FamilyGroupService
         user.CompleteOnboarding();
         await _uow.SaveChangesAsync(ct);
         await _categories.EnsureDefaultsAsync(ct);
+        return ToProfile(user);
+    }
+
+    public async Task<ProfileResponse> MarkWelcomeVideoSeenAsync(CancellationToken ct)
+    {
+        var user = await RequireUserAsync(ct, track: true);
+        user.MarkWelcomeVideoSeen();
+        await _uow.SaveChangesAsync(ct);
         return ToProfile(user);
     }
 

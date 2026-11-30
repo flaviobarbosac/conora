@@ -171,7 +171,11 @@ public sealed class ConsoleService
                     Percent(month.Closed, month.WithEntry));
             }).ToList(),
             data.TrialUsers,
-            data.PayingUsers);
+            data.PayingUsers,
+            data.GrantedUsers,
+            data.ExpiredUsers,
+            data.LapsedUsers,
+            data.BlockedUsers);
     }
 
     private static ConsoleMetricResponse Metric(string key, string label, int count, int baseline)
