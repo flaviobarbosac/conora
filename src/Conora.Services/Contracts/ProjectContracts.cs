@@ -31,4 +31,6 @@ public sealed record LifeProjectResponse(
     bool IsOwner,
     Guid? CategoryId,
     string? CategoryName,
-    string? Horizon);
+    string? Horizon,
+    Guid? PatrimonyItemId = null,
+    string? PatrimonyItemName = null);

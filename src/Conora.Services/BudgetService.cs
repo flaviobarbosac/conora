@@ -70,6 +70,7 @@ public sealed partial class BudgetService
     private readonly CategoryService _categories;
     private readonly FamilyGroupService _family;
     private readonly ICategoryAccessPolicyFactory _categoryAccess;
+    private readonly BudgetAttentionNotifier _attention;
 
     public BudgetService(
         IFinanceRepository repo,
@@ -78,7 +79,8 @@ public sealed partial class BudgetService
         MonthService months,
         CategoryService categories,
         FamilyGroupService family,
-        ICategoryAccessPolicyFactory categoryAccess)
+        ICategoryAccessPolicyFactory categoryAccess,
+        BudgetAttentionNotifier attention)
     {
         _repo = repo;
         _uow = uow;
@@ -87,6 +89,16 @@ public sealed partial class BudgetService
         _categories = categories;
         _family = family;
         _categoryAccess = categoryAccess;
+        _attention = attention;
+    }
+
+    private async Task SignalAttentionAsync(BudgetResponse budget, IEnumerable<Guid> categoryIds, CancellationToken ct)
+        => await _attention.NotifyAsync(budget, categoryIds, ct);
+
+    private async Task SignalMonthAsync(string ym, IEnumerable<Guid> categoryIds, CancellationToken ct, SharingScope? scope = null)
+    {
+        var budget = await GetAsync(ym, ct, scope);
+        await _attention.NotifyAsync(budget, categoryIds, ct);
     }
 
     /// <param name="attentionPercent">Start of the yellow Attention band (1–99). Limit at 100% and Exceeded above stay fixed.</param>
@@ -386,6 +398,35 @@ public sealed partial class BudgetService
         if (!isLifeProjectSection)
             return null;
         return hasLinkedProject ? LinkedLifeProjectPlanMessage : UnlinkedLifeProjectPlanMessage;
+    }
+
+    /// <summary>Family budget: every group project, plus the budget owner's personal projects.</summary>
+    internal static bool ProjectFeedsFamilyBudget(LifeProjectScope projectScope, bool ownedByBudgetOwner)
+        => projectScope == LifeProjectScope.Group
+            || (ownedByBudgetOwner && projectScope == LifeProjectScope.Personal);
+
+    /// <summary>Personal budget: only that person's personal projects.</summary>
+    internal static bool ProjectFeedsPersonalBudget(LifeProjectScope projectScope)
+        => projectScope == LifeProjectScope.Personal;
+
+    /// <summary>Parcel of each category in one competence. Categories are already the viewer's local ids.</summary>
+    internal static Dictionary<Guid, decimal> ParcelTotalsForMonth(
+        IEnumerable<(Guid CategoryId, decimal GoalAmount, IReadOnlyList<string> Months)> projects,
+        string ym)
+    {
+        var totals = new Dictionary<Guid, decimal>();
+        foreach (var project in projects)
+        {
+            if (project.Months.Count == 0 || !project.Months.Contains(ym, StringComparer.Ordinal))
+                continue;
+            if (!LifeProjectService.BuildParcelSchedule(project.GoalAmount, project.Months).TryGetValue(ym, out var value))
+                continue;
+            if (value <= 0)
+                continue;
+            totals[project.CategoryId] = totals.GetValueOrDefault(project.CategoryId) + value;
+        }
+
+        return totals;
     }
 
     private static CategoryResponse ToResponse(Category c)

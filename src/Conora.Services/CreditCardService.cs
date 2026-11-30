@@ -17,6 +17,8 @@ public sealed class CreditCardService
     private readonly ICorrelationContext _correlation;
     private readonly PlanService _plan;
     private readonly MonthService _months;
+    private readonly BudgetService _budgets;
+    private readonly BudgetAttentionNotifier _attention;
 
     public CreditCardService(
         IFinanceRepository repo,
@@ -24,7 +26,9 @@ public sealed class CreditCardService
         IUnitOfWork uow,
         ICorrelationContext correlation,
         PlanService plan,
-        MonthService months)
+        MonthService months,
+        BudgetService budgets,
+        BudgetAttentionNotifier attention)
     {
         _repo = repo;
         _audits = audits;
@@ -32,6 +36,8 @@ public sealed class CreditCardService
         _correlation = correlation;
         _plan = plan;
         _months = months;
+        _budgets = budgets;
+        _attention = attention;
     }
 
     public async Task<IReadOnlyList<CardResponse>> ListAsync(CancellationToken ct)
@@ -125,6 +131,11 @@ public sealed class CreditCardService
         AuditRecorder.Record(_audits, _correlation, "CardPurchase", purchase.Id, "CardPurchaseCreated",
             new { cardId, purchase.Amount, purchase.Installments, purchase.CompetenceYm });
         await _uow.SaveChangesAsync(ct);
+        foreach (var invoiceYm in purchase.InstallmentPlan().Select(slice => slice.InvoiceYm).Distinct())
+        {
+            var budget = await _budgets.GetAsync(invoiceYm, ct);
+            await _attention.NotifyAsync(budget, [purchase.CategoryId], ct);
+        }
         return ToResponse(purchase);
     }
 

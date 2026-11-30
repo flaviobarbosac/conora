@@ -14,13 +14,20 @@ public sealed class PatrimonyService
     private readonly IUnitOfWork _uow;
     private readonly PlanService _plan;
     private readonly CategoryService _categories;
+    private readonly FamilyGroupService _family;
 
-    public PatrimonyService(IFinanceRepository repo, IUnitOfWork uow, PlanService plan, CategoryService categories)
+    public PatrimonyService(
+        IFinanceRepository repo,
+        IUnitOfWork uow,
+        PlanService plan,
+        CategoryService categories,
+        FamilyGroupService family)
     {
         _repo = repo;
         _uow = uow;
         _plan = plan;
         _categories = categories;
+        _family = family;
     }
 
     public async Task<PatrimonySummaryResponse> GetSummaryAsync(CancellationToken ct)
@@ -28,12 +35,13 @@ public sealed class PatrimonyService
         await _categories.EnsureDefaultsAsync(ct);
         var items = await _repo.ListAsync<PatrimonyItem>(null, ct);
         var accounts = (await _categories.ListAsync(null, true, false, ct)).ToDictionary(c => c.Id);
+        var projectNames = await LoadProjectNamesAsync(items, ct);
         var bankAccounts = await _repo.ListAsync<Account>(a => !a.IsArchived, ct);
         var unpaid = await _repo.SumAsync<CardInvoice>(i => i.Status != InvoiceStatus.Paid, i => i.Total, ct);
 
         var accountsBalance = bankAccounts.Sum(a => a.Balance);
         var responses = items
-            .Select(i => ToResponse(i, accounts))
+            .Select(i => ToResponse(i, accounts, projectNames))
             .OrderBy(i => i.Section)
             .ThenBy(i => i.GroupName)
             .ThenBy(i => i.CategoryName)
@@ -78,7 +86,8 @@ public sealed class PatrimonyService
         await _uow.SaveChangesAsync(ct);
 
         var accounts = (await _categories.ListAsync(null, true, false, ct)).ToDictionary(c => c.Id);
-        return ToResponse(item, accounts);
+        var projectNames = await LoadProjectNamesAsync([item], ct);
+        return ToResponse(item, accounts, projectNames);
     }
 
     public async Task<PatrimonyItemResponse> UpdateAsync(Guid id, UpdatePatrimonyItemRequest request, CancellationToken ct)
@@ -95,7 +104,8 @@ public sealed class PatrimonyService
         await _uow.SaveChangesAsync(ct);
 
         var accounts = (await _categories.ListAsync(null, true, false, ct)).ToDictionary(c => c.Id);
-        return ToResponse(item, accounts);
+        var projectNames = await LoadProjectNamesAsync([item], ct);
+        return ToResponse(item, accounts, projectNames);
     }
 
     public async Task DeleteAsync(Guid id, CancellationToken ct)
@@ -188,12 +198,30 @@ public sealed class PatrimonyService
         return new ReserveResponse(reference, monthlyAverage, monthsConsidered, source, balance, covered, targetMonths, progress);
     }
 
-    private static PatrimonyItemResponse ToResponse(PatrimonyItem item, Dictionary<Guid, CategoryResponse> accounts)
+    private async Task<Dictionary<Guid, string>> LoadProjectNamesAsync(
+        IReadOnlyList<PatrimonyItem> items, CancellationToken ct)
+    {
+        var ids = items.Where(i => i.LifeProjectId is Guid).Select(i => i.LifeProjectId!.Value).Distinct().ToList();
+        if (ids.Count == 0)
+            return [];
+
+        var peers = await _family.GetReadableUsuarioIdsAsync(ct);
+        var projects = await _repo.ListForUsuariosAsync<LifeProject>(peers, p => ids.Contains(p.Id), ct);
+        return projects.ToDictionary(p => p.Id, p => p.Name);
+    }
+
+    private static PatrimonyItemResponse ToResponse(
+        PatrimonyItem item,
+        Dictionary<Guid, CategoryResponse> accounts,
+        IReadOnlyDictionary<Guid, string> projectNames)
     {
         var account = accounts.GetValueOrDefault(item.CategoryId);
         var group = account?.ParentId is Guid pid && accounts.TryGetValue(pid, out var parent)
             ? parent.Name
             : account?.Name ?? "—";
+        string? projectName = null;
+        if (item.LifeProjectId is Guid projectId)
+            projectNames.TryGetValue(projectId, out projectName);
         return new(
             item.Id,
             item.CategoryId,
@@ -202,6 +230,8 @@ public sealed class PatrimonyService
             account?.Section ?? CategorySection.Asset,
             group,
             item.Amount,
-            account?.Code);
+            account?.Code,
+            item.LifeProjectId,
+            projectName);
     }
 }

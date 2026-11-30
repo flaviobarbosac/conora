@@ -17,6 +17,7 @@ builder.Services.AddHostedService<ReceiptImagePurgeWorker>();
 builder.Services.AddHostedService<MilestoneNightlyWorker>();
 builder.Services.AddHostedService<HotmartCourseReleaseWorker>();
 builder.Services.AddHostedService<TrialEndingNoticeWorker>();
+builder.Services.AddHostedService<BillsDueTodayWorker>();
 
 var host = builder.Build();
 await host.RunAsync();

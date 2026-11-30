@@ -43,18 +43,21 @@ public sealed partial class FamilyGroupService
         {
             await _email.SendAsync(
                 to.Email,
-                $"{from.Name} quer transferir o orçamento familiar no Conora",
+                $"{from.Name} convidou você para ser a responsável pelo orçamento no Conora",
                 new EmailContent(
-                    "Transferência do orçamento familiar",
+                    "Convite para cuidar do orçamento",
                     [
-                        $"{from.Name} pediu que você assuma o orçamento do grupo familiar no Conora.",
-                        "Ao autorizar no QR, você aceita assumir a administração. O orçamento passa para você quando o titular cancelar a assinatura na loja. Você tem 24 horas depois disso para assinar e o grupo seguir com você."
+                        $"{from.Name} convidou você para ser a responsável pela edição do orçamento da família.",
+                        "Você precisa aceitar. Até lá, nada muda.",
+                        "Se aceitar, o previsto deste mês em diante é copiado para a sua conta e você pode editar. O orçamento de quem enviou fica somente leitura.",
+                        "Se recusar ou não responder, nada muda e o orçamento segue como estava.",
+                        "A assinatura continua com quem paga."
                     ])
                 {
-                    Preheader = "Pedido de transferência do orçamento familiar.",
-                    ActionLabel = "Autorizar",
+                    Preheader = "Você recebeu um convite para ser a pessoa responsável pelo orçamento. Precisa aceitar.",
+                    ActionLabel = "Aceitar",
                     ActionUrl = link,
-                    Note = $"O pedido vale até {transfer.ExpiresAt:dd/MM/yyyy HH:mm} UTC."
+                    Note = "Se você não responder, nada muda. O convite vale por 7 dias. A assinatura continua com quem paga."
                 },
                 ct);
         }
@@ -66,7 +69,7 @@ public sealed partial class FamilyGroupService
         _family.AddNotice(FamilyNotice.Create(
             to.Id,
             "OwnerTransferRequested",
-            $"{from.Name} pediu que você assuma o orçamento familiar."));
+            $"{from.Name} convidou você para ser a responsável pela edição do orçamento. Aceite no e-mail ou no QR. Até lá, nada muda. A assinatura continua com quem paga."));
 
         AuditRecorder.Record(_audits, _correlation, "FamilyOwnerTransfer", transfer.Id, "OwnerTransferRequested",
             new { transfer.ToUsuarioId });
@@ -99,7 +102,6 @@ public sealed partial class FamilyGroupService
         var self = RequireUserId();
         var transfer = await _family.FindOwnerTransferByTokenAsync(token, ct, track: true)
                        ?? throw new ValidationException("token", "Transferência inválida.");
-        var wasOpen = transfer.AuthorizedAt is null && transfer.IsOpen;
         transfer.Authorize(self);
 
         var group = await _family.GetGroupAsync(transfer.FamilyGroupId, ct)
@@ -108,12 +110,16 @@ public sealed partial class FamilyGroupService
         if (members.All(m => m.UsuarioId != self))
             throw new ValidationException("token", "Você não faz mais parte deste grupo.");
 
-        if (wasOpen)
+        if (transfer.BudgetsMovedAt is null && transfer.CancelledAt is null)
         {
+            await MoveBudgetsOnStoreCancellationAsync(transfer.FromUsuarioId, ct);
+            await _storeBilling.CancelOwnerSubscriptionAsync(transfer.FromUsuarioId, ct);
+            transfer.Accept(self);
+
             _family.AddNotice(FamilyNotice.Create(
                 transfer.FromUsuarioId,
                 "OwnerTransferAccepted",
-                "A autorização para assumir a administração foi registrada."));
+                "A transferência fechou. O seu orçamento ficou somente leitura. Quem aceitou pode editar o orçamento copiado. A assinatura continua com quem paga."));
 
             AuditRecorder.Record(_audits, _correlation, "FamilyOwnerTransfer", transfer.Id, "OwnerTransferAccepted",
                 new { transfer.FromUsuarioId, to = self });
@@ -122,13 +128,31 @@ public sealed partial class FamilyGroupService
         await _uow.SaveChangesAsync(ct);
     }
 
-    public async Task ConfirmStoreCancelledAsync(CancellationToken ct)
+    public async Task DeclineOwnerTransferAsync(string token, CancellationToken ct)
     {
         var self = RequireUserId();
-        if (await _family.FindAuthorizedHandoverAsync(self, ct) is null)
-            throw new ValidationException("transfer", "A outra pessoa ainda não autorizou a transferência.");
-        await MoveBudgetsOnStoreCancellationAsync(self, ct);
-        await _storeBilling.CancelOwnerSubscriptionAsync(self, ct);
+        var transfer = await _family.FindOwnerTransferByTokenAsync(token, ct, track: true)
+                       ?? throw new ValidationException("token", "Transferência inválida.");
+        if (transfer.ToUsuarioId != self)
+            throw new ValidationException("token", "Só quem recebeu o pedido pode recusar.");
+        if (transfer.AcceptedAt is not null || transfer.BudgetsMovedAt is not null)
+            throw new ValidationException("token", "Esta transferência já foi aceita.");
+
+        transfer.Cancel();
+        _family.AddNotice(FamilyNotice.Create(
+            transfer.FromUsuarioId,
+            "OwnerTransferDeclined",
+            "O convite foi recusado. Nada mudou. O orçamento segue como estava. A assinatura continua com quem paga."));
+        AuditRecorder.Record(_audits, _correlation, "FamilyOwnerTransfer", transfer.Id, "OwnerTransferDeclined",
+            new { transfer.FromUsuarioId, to = self });
+        await _uow.SaveChangesAsync(ct);
+    }
+
+    public Task ConfirmStoreCancelledAsync(CancellationToken ct)
+    {
+        throw new ValidationException(
+            "transfer",
+            "A cópia do orçamento acontece quando a outra pessoa aceita. Cancelar na loja não altera nada.");
     }
 
     public async Task MoveBudgetsOnStoreCancellationAsync(Guid ownerUsuarioId, CancellationToken ct)

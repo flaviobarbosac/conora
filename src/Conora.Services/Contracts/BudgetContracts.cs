@@ -46,7 +46,9 @@ public sealed record BudgetResponse(
     IReadOnlyList<BudgetLineResponse> Lines,
     SharingScope SharingScope = SharingScope.Family,
     bool CanEdit = true,
-    Guid? BudgetOwnerUsuarioId = null);
+    Guid? BudgetOwnerUsuarioId = null,
+    decimal PriorEffect = 0,
+    decimal SequenceBalance = 0);
 
 public sealed record BudgetYearMonthCell(
     string CompetenceYm,

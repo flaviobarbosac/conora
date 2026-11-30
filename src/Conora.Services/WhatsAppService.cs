@@ -9,6 +9,8 @@ using Conora.Domain.Services;
 using Conora.Repository.Interface;
 using Conora.Services.Common;
 using Conora.Services.Contracts;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Conora.Services;
 
@@ -42,6 +44,8 @@ public sealed partial class WhatsAppService
     private readonly IGeminiClient _gemini;
     private readonly IWhatsAppMessenger _messenger;
     private readonly ReceiptIntakeService _receipts;
+    private readonly IServiceScopeFactory _scopes;
+    private readonly ILogger<WhatsAppService> _logger;
 
     public WhatsAppService(
         IFinanceRepository repo,
@@ -56,7 +60,9 @@ public sealed partial class WhatsAppService
         AccountService accounts,
         IGeminiClient gemini,
         IWhatsAppMessenger messenger,
-        ReceiptIntakeService receipts)
+        ReceiptIntakeService receipts,
+        IServiceScopeFactory scopes,
+        ILogger<WhatsAppService> logger)
     {
         _repo = repo;
         _audits = audits;
@@ -71,6 +77,8 @@ public sealed partial class WhatsAppService
         _gemini = gemini;
         _messenger = messenger;
         _receipts = receipts;
+        _scopes = scopes;
+        _logger = logger;
     }
 
     public Task<WhatsAppPairingResponse> IssuePairingCodeAsync(CancellationToken ct)
@@ -190,34 +198,9 @@ public sealed partial class WhatsAppService
         try
         {
             await _plan.EnsureWritableAsync(ct);
-            var media = await _messenger.DownloadMediaAsync(mediaId, ct);
-            if (media is null)
-                return new WhatsAppReply(phone, "Não consegui baixar a foto do cupom. Tente de novo.");
-
-            var intake = await _receipts.CreateFromBytesAsync(media.Value.Bytes, media.Value.MimeType, ReceiptChannel.WhatsApp, ct, phone);
-
-            // Wait briefly for background OCR (same process).
-            for (var i = 0; i < 20; i++)
-            {
-                await Task.Delay(500, ct);
-                intake = await _receipts.GetAsync(intake.Id, ct);
-                if (intake.Status is not ReceiptIntakeStatus.Processing)
-                    break;
-            }
-
-            if (intake.Status == ReceiptIntakeStatus.Failed)
-                return new WhatsAppReply(phone, intake.FailureReason ?? "Não consegui ler o cupom.");
-
-            if (intake.MissingRequired is { Count: > 0 })
-                return new WhatsAppReply(phone, ReceiptPhotoCopy.ManualQuestion + "\n1 = Preencher agora\n2 = Enviar outra foto");
-
-            if (intake.Status == ReceiptIntakeStatus.Confirmed)
-                return new WhatsAppReply(phone, BuildPersistedReceiptReply(intake));
-
-            if (intake.NeedsClassification || intake.Status == ReceiptIntakeStatus.NeedsClassification)
-                return new WhatsAppReply(phone, await BuildClassificationListAsync(intake.ExtractedName, ct));
-
-            return await PersistReadyReceiptAsync(intake, phone, ct);
+            await _messenger.SendTextAsync(phone, "Recebi a foto, estou lendo.", ct);
+            ContinueImage(phone, mediaId, link.UsuarioId);
+            return null;
         }
         catch (PlanReadOnlyException ex)
         {
@@ -231,6 +214,91 @@ public sealed partial class WhatsAppService
         {
             return new WhatsAppReply(phone, "Não consegui processar a foto. Tente de novo em instantes.");
         }
+    }
+
+    /// <summary>Sends the OCR result after the background read finishes. No-op for photos that did not come from WhatsApp.</summary>
+    public async Task SendReceiptOutcomeAsync(Guid intakeId, CancellationToken ct)
+    {
+        var intake = await _receipts.GetAsync(intakeId, ct);
+        if (intake.Channel != ReceiptChannel.WhatsApp || intake.Status == ReceiptIntakeStatus.Processing)
+            return;
+
+        var stored = await _repo.GetAsync<ReceiptIntake>(intakeId, ct);
+        var phone = stored?.PhoneE164;
+        if (string.IsNullOrWhiteSpace(phone))
+            return;
+
+        try
+        {
+            var text = await ReceiptOutcomeTextAsync(intake, phone, ct);
+            await _messenger.SendTextAsync(phone, text, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "WhatsApp receipt result was not sent for {IntakeId}", intakeId);
+        }
+    }
+
+    private void ContinueImage(string phone, string mediaId, Guid usuarioId)
+    {
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                using var scope = _scopes.CreateScope();
+                var tenant = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+                tenant.Set(usuarioId);
+                var service = scope.ServiceProvider.GetRequiredService<WhatsAppService>();
+                await service.AcceptImageInBackgroundAsync(phone, mediaId, CancellationToken.None);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(ex, "WhatsApp photo download failed for {Phone}", phone);
+            }
+        });
+    }
+
+    private async Task AcceptImageInBackgroundAsync(string phone, string mediaId, CancellationToken ct)
+    {
+        try
+        {
+            var media = await _messenger.DownloadMediaAsync(mediaId, ct);
+            if (media is null)
+            {
+                await _messenger.SendTextAsync(phone, "Não consegui baixar a foto do cupom. Tente de novo.", ct);
+                return;
+            }
+
+            await _receipts.CreateFromBytesAsync(
+                media.Value.Bytes,
+                media.Value.MimeType,
+                ReceiptChannel.WhatsApp,
+                ct,
+                phone);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "WhatsApp photo was not accepted for {Phone}", phone);
+            await _messenger.SendTextAsync(phone, "Não consegui processar a foto. Tente de novo em instantes.", ct);
+        }
+    }
+
+    private async Task<string> ReceiptOutcomeTextAsync(ReceiptIntakeResponse intake, string phone, CancellationToken ct)
+    {
+        if (intake.Status == ReceiptIntakeStatus.Failed)
+            return intake.FailureReason ?? "Não consegui ler o cupom.";
+
+        if (intake.MissingRequired is { Count: > 0 })
+            return ReceiptPhotoCopy.ManualQuestion + "\n1 = Preencher agora\n2 = Enviar outra foto";
+
+        if (intake.Status == ReceiptIntakeStatus.Confirmed)
+            return BuildPersistedReceiptReply(intake);
+
+        if (intake.NeedsClassification || intake.Status == ReceiptIntakeStatus.NeedsClassification)
+            return await BuildClassificationListAsync(intake.ExtractedName, ct);
+
+        var reply = await PersistReadyReceiptAsync(intake, phone, ct);
+        return reply.Text;
     }
 
     public async Task<WhatsAppReply?> HandleMessageAsync(string fromDigits, string text, CancellationToken ct)

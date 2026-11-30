@@ -1439,6 +1439,51 @@ namespace Conora.Infrastructure.Persistence.Migrations
                     b.ToTable("month_locks", (string)null);
                 });
 
+            modelBuilder.Entity("Conora.Domain.Entities.MonthResultAnchor", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("CompetenceYm")
+                        .IsRequired()
+                        .HasMaxLength(7)
+                        .HasColumnType("character varying(7)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UsuarioId", "Scope", "CompetenceYm")
+                        .IsUnique()
+                        .HasDatabaseName("IX_month_result_anchors_Usuario_Scope_Competence")
+                        .HasFilter("\"DeletedAt\" IS NULL");
+
+                    b.ToTable("month_result_anchors", (string)null);
+                });
+
             modelBuilder.Entity("Conora.Domain.Entities.MonthShare", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1499,6 +1544,9 @@ namespace Conora.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("DeletedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("LifeProjectId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(120)
@@ -1518,6 +1566,11 @@ namespace Conora.Infrastructure.Persistence.Migrations
                     b.HasIndex("UsuarioId", "CategoryId")
                         .HasDatabaseName("IX_patrimony_items_UsuarioId_Category")
                         .HasFilter("\"DeletedAt\" IS NULL");
+
+                    b.HasIndex("UsuarioId", "LifeProjectId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_patrimony_items_Usuario_LifeProject")
+                        .HasFilter("\"DeletedAt\" IS NULL AND \"LifeProjectId\" IS NOT NULL");
 
                     b.ToTable("patrimony_items", (string)null);
                 });

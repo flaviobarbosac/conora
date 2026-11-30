@@ -61,6 +61,7 @@ public static class MonthEndpoints
                 request = await http.ReadFromJsonAsync<CloseMonthRequest>(ct);
             await debts.StageAsync(competenceYm, request?.CategoryIds ?? [], ct);
             var status = await months.CloseAsync(competenceYm, ct);
+            await coach.NotifyClosedAsync(competenceYm, ct);
             await coach.NotifyIfNeededAsync(competenceYm, ct);
             return Results.Ok(status);
         });

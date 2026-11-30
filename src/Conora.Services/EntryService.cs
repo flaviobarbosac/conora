@@ -28,6 +28,8 @@ public sealed class EntryService
     private readonly IFamilyGroupRepository _familyRepo;
     private readonly IConsultantScope _scope;
     private readonly PendingDebtService _debts;
+    private readonly BudgetService _budgets;
+    private readonly BudgetAttentionNotifier _attention;
 
     public EntryService(
         IFinanceRepository repo,
@@ -42,7 +44,9 @@ public sealed class EntryService
         FamilyGroupService family,
         IFamilyGroupRepository familyRepo,
         IConsultantScope scope,
-        PendingDebtService debts)
+        PendingDebtService debts,
+        BudgetService budgets,
+        BudgetAttentionNotifier attention)
     {
         _repo = repo;
         _audits = audits;
@@ -57,6 +61,17 @@ public sealed class EntryService
         _familyRepo = familyRepo;
         _scope = scope;
         _debts = debts;
+        _budgets = budgets;
+        _attention = attention;
+    }
+
+    private async Task SignalAttentionAsync(IEnumerable<(string Ym, Guid? CategoryId)> items, CancellationToken ct)
+    {
+        foreach (var group in items.Where(item => item.CategoryId is not null).GroupBy(item => item.Ym))
+        {
+            var budget = await _budgets.GetAsync(group.Key, ct);
+            await _attention.NotifyAsync(budget, group.Select(item => item.CategoryId!.Value), ct);
+        }
     }
 
     public async Task<PagedResponse<EntryResponse>> SearchAsync(EntryFilter filter, CancellationToken ct)
@@ -265,6 +280,7 @@ public sealed class EntryService
             await EntryLedger.ApplyAsync(_repo, entry, 1, ct);
             await ApplyProjectAsync(entry, 1, ct);
             await ApplyPatrimonyAsync(entry, 1, ct);
+            await ApplyLifeProjectAssetAsync(entry, 1, ct);
         }
 
         if (request.PendingDebtIds is { Count: > 0 } debtIds)
@@ -277,6 +293,7 @@ public sealed class EntryService
         AuditRecorder.Record(_audits, _correlation, "Entry", created[0].Id, "EntryCreated",
             new { request.Type, request.Amount, Count = count, Competence = competences[0] });
         await _uow.SaveChangesAsync(ct);
+        await SignalAttentionAsync(created.Select(entry => (entry.CompetenceYm, entry.CategoryId)), ct);
         return created.Select(e => ToResponse(e)).ToList();
     }
 
@@ -306,6 +323,7 @@ public sealed class EntryService
         await EntryLedger.ApplyAsync(_repo, entry, -1, ct);
         await ApplyProjectAsync(entry, -1, ct);
         await ApplyPatrimonyAsync(entry, -1, ct);
+        await ApplyLifeProjectAssetAsync(entry, -1, ct);
         entry.Update(request.Amount, newDate, newYm, request.AccountId, request.ContraAccountId,
             categoryId, request.IncomeSourceId, request.MemberId, request.Description);
         if (entry.Type == EntryType.Income)
@@ -315,6 +333,7 @@ public sealed class EntryService
         await EntryLedger.ApplyAsync(_repo, entry, 1, ct);
         await ApplyProjectAsync(entry, 1, ct);
         await ApplyPatrimonyAsync(entry, 1, ct);
+        await ApplyLifeProjectAssetAsync(entry, 1, ct);
 
         if (entry.Type == EntryType.Expense
             && categoryId is Guid newCategoryId
@@ -332,6 +351,7 @@ public sealed class EntryService
 
         AuditRecorder.Record(_audits, _correlation, "Entry", entry.Id, "EntryUpdated", new { entry.Type, entry.Amount, entry.CompetenceYm });
         await _uow.SaveChangesAsync(ct);
+        await SignalAttentionAsync([(entry.CompetenceYm, entry.CategoryId)], ct);
         return ToResponse(entry);
     }
 
@@ -345,6 +365,7 @@ public sealed class EntryService
         await EntryLedger.ApplyAsync(_repo, entry, -1, ct);
         await ApplyProjectAsync(entry, -1, ct);
         await ApplyPatrimonyAsync(entry, -1, ct);
+        await ApplyLifeProjectAssetAsync(entry, -1, ct);
         _repo.SoftDelete(entry);
 
         AuditRecorder.Record(_audits, _correlation, "Entry", entry.Id, "EntryDeleted", new { entry.Type, entry.Amount, entry.CompetenceYm });
@@ -625,6 +646,51 @@ public sealed class EntryService
             ? matches.FirstOrDefault(p => p.Id == linkedId)
             : matches.Count == 1 ? matches[0] : null;
         project?.ApplyContribution(entry.Amount * sign);
+    }
+
+    /// <summary>
+    /// A life-project payment counts on the budget and raises one linked asset.
+    /// Other expenses keep the existing patrimony rule and never touch CDB through this path.
+    /// </summary>
+    private async Task ApplyLifeProjectAssetAsync(Entry entry, int sign, CancellationToken ct)
+    {
+        if (entry.Type != EntryType.ProjectContribution || entry.LifeProjectId is not Guid projectId)
+            return;
+
+        var project = await RequireVisibleProjectAsync(projectId, ct, track: false);
+        string? projectCode = null;
+        if (project.CategoryId is Guid categoryId)
+        {
+            var peers = await _family.GetReadableUsuarioIdsAsync(ct);
+            var categories = await _repo.ListForUsuariosAsync<Category>(peers, c => c.Id == categoryId, ct);
+            projectCode = categories.FirstOrDefault()?.Code;
+        }
+
+        var assetCode = LifeProjectAssetMap.ForProjectCode(projectCode);
+        if (assetCode == LifeProjectAssetMap.NeverCode)
+            throw new ValidationException("categoryId", "Aporte de projeto de vida não entra em CDB.");
+
+        await _categories.EnsureDefaultsAsync(ct);
+        var asset = await _repo.FirstOrDefaultAsync<Category>(c => c.Code == assetCode && c.IsSystem, ct, track: false)
+                    ?? throw new ValidationException("categoryId", "Não encontrei a conta de patrimônio deste projeto.");
+
+        var items = await _repo.ListAsync<PatrimonyItem>(p => p.LifeProjectId == projectId, ct, track: true);
+        var item = items.FirstOrDefault();
+        var delta = decimal.Round(entry.Amount * sign, 2);
+        if (item is null)
+        {
+            if (delta <= 0)
+                return;
+
+            var name = project.Name.Length <= 120 ? project.Name : project.Name[..120];
+            item = PatrimonyItem.Create(asset.Id, name, delta);
+            item.LinkLifeProject(projectId);
+            _repo.Add(item);
+            return;
+        }
+
+        var next = decimal.Round(item.Amount + delta, 2);
+        item.SetAmount(next < 0 ? 0 : next);
     }
 
     /// <summary>Income raises the patrimony item; expense lowers it. One item in the category, or the one named in the description.</summary>

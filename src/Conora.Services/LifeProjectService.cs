@@ -52,11 +52,9 @@ public sealed class LifeProjectService
 
         var accounts = (await _categories.ListAsync(CategorySection.LifeProject, true, false, ct))
             .ToDictionary(c => c.Id);
-        return own.Concat(groupProjects)
-            .OrderBy(p => p.DueDate)
-            .ThenBy(p => p.Name)
-            .Select(p => ToResponse(p, self, accounts))
-            .ToList();
+        var projects = own.Concat(groupProjects).OrderBy(p => p.DueDate).ThenBy(p => p.Name).ToList();
+        var assets = await LoadLinkedAssetsAsync(projects.Select(p => p.Id), ct);
+        return projects.Select(p => ToResponse(p, self, accounts, assets)).ToList();
     }
 
     public async Task<LifeProjectResponse> GetAsync(Guid id, CancellationToken ct)
@@ -65,7 +63,8 @@ public sealed class LifeProjectService
         var project = await RequireVisibleAsync(id, ct, track: false);
         var accounts = (await _categories.ListAsync(CategorySection.LifeProject, true, false, ct))
             .ToDictionary(c => c.Id);
-        return ToResponse(project, self, accounts);
+        var assets = await LoadLinkedAssetsAsync([project.Id], ct);
+        return ToResponse(project, self, accounts, assets);
     }
 
     public async Task<LifeProjectResponse> CreateAsync(LifeProjectRequest request, CancellationToken ct)
@@ -201,15 +200,33 @@ public sealed class LifeProjectService
         return project;
     }
 
+    private async Task<Dictionary<Guid, PatrimonyItem>> LoadLinkedAssetsAsync(
+        IEnumerable<Guid> projectIds, CancellationToken ct)
+    {
+        var ids = projectIds.Distinct().ToList();
+        if (ids.Count == 0)
+            return [];
+
+        var peers = await _family.GetReadableUsuarioIdsAsync(ct);
+        var items = await _repo.ListForUsuariosAsync<PatrimonyItem>(
+            peers, p => p.LifeProjectId != null && ids.Contains(p.LifeProjectId.Value), ct);
+        return items
+            .Where(i => i.LifeProjectId is Guid)
+            .GroupBy(i => i.LifeProjectId!.Value)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(i => i.Amount).First());
+    }
+
     private static LifeProjectResponse ToResponse(
         LifeProject p,
         Guid self,
-        IReadOnlyDictionary<Guid, CategoryResponse> accounts)
+        IReadOnlyDictionary<Guid, CategoryResponse> accounts,
+        IReadOnlyDictionary<Guid, PatrimonyItem> assets)
     {
         string? accountName = null;
         if (p.CategoryId is Guid aid && accounts.TryGetValue(aid, out var account))
             accountName = account.Name;
 
+        assets.TryGetValue(p.Id, out var asset);
         return new(
             p.Id,
             p.Name,
@@ -223,7 +240,9 @@ public sealed class LifeProjectService
             p.UsuarioId == self,
             p.CategoryId,
             accountName,
-            ResolveHorizon(p.CategoryId, accounts));
+            ResolveHorizon(p.CategoryId, accounts),
+            asset?.Id,
+            asset?.Name);
     }
 
     private static string? ResolveHorizon(Guid? categoryId, IReadOnlyDictionary<Guid, CategoryResponse> accounts)

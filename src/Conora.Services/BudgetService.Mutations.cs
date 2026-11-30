@@ -42,7 +42,9 @@ public sealed partial class BudgetService
         }
 
         await _uow.SaveChangesAsync(ct);
-        return await GetAsync(ym, ct, scope);
+        var saved = await GetAsync(ym, ct, scope);
+        await SignalAttentionAsync(saved, request.Lines.Select(line => line.CategoryId), ct);
+        return saved;
     }
 
     public async Task<BudgetResponse> DeleteLineAsync(string competenceYm, Guid categoryId, CancellationToken ct)
@@ -65,7 +67,9 @@ public sealed partial class BudgetService
 
         _repo.SoftDelete(line);
         await _uow.SaveChangesAsync(ct);
-        return await GetAsync(ym, ct);
+        var saved = await GetAsync(ym, ct);
+        await SignalAttentionAsync(saved, [categoryId], ct);
+        return saved;
     }
 
     public async Task<BudgetResponse> CopyFromPreviousAsync(
@@ -97,7 +101,9 @@ public sealed partial class BudgetService
         }
 
         await _uow.SaveChangesAsync(ct);
-        return await GetAsync(ym, ct);
+        var saved = await GetAsync(ym, ct);
+        await SignalAttentionAsync(saved, saved.Lines.Select(line => line.CategoryId).OfType<Guid>(), ct);
+        return saved;
     }
 
     public async Task<BudgetResponse> RepeatAsync(string competenceYm, RepeatBudgetRequest request, CancellationToken ct)
@@ -137,6 +143,8 @@ public sealed partial class BudgetService
         }
 
         await _uow.SaveChangesAsync(ct);
+        for (var i = 0; i < request.MonthCount; i++)
+            await SignalMonthAsync(Competence.AddMonths(startYm, i), [request.CategoryId], ct);
         return await GetAsync(startYm, ct);
     }
 
@@ -188,6 +196,8 @@ public sealed partial class BudgetService
         }
 
         await _uow.SaveChangesAsync(ct);
+        for (var i = 0; i < request.InstallmentCount; i++)
+            await SignalMonthAsync(Competence.AddMonths(startYm, i), [request.CategoryId], ct);
         return await GetAsync(startYm, ct);
     }
 
@@ -249,43 +259,5 @@ public sealed partial class BudgetService
         }
 
         await _uow.SaveChangesAsync(ct);
-    }
-
-    /// <summary>
-    /// Ensures planned BudgetLines for the competence match active life-project parcels
-    /// (create/rebuild can miss a month; opening the budget heals it).
-    /// </summary>
-    public async Task SyncLifeProjectParcelsAsync(string competenceYm, CancellationToken ct)
-    {
-        var ym = Competence.Require(competenceYm);
-        var projects = await _repo.ListAsync<LifeProject>(p => p.CategoryId != null, ct);
-        if (projects.Count == 0)
-            return;
-
-        var byAccount = new Dictionary<Guid, decimal>();
-        foreach (var project in projects)
-        {
-            if (project.CategoryId is not Guid accountId)
-                continue;
-            var months = Competence.RangeInclusive(project.ContributionStartYm, Competence.From(project.DueDate));
-            if (!months.Contains(ym, StringComparer.Ordinal))
-                continue;
-            if (!LifeProjectService.BuildParcelSchedule(project.GoalAmount, months).TryGetValue(ym, out var value))
-                continue;
-            byAccount[accountId] = byAccount.GetValueOrDefault(accountId) + value;
-        }
-
-        foreach (var (accountId, amount) in byAccount)
-        {
-            if (amount <= 0)
-                continue;
-            var current = 0m;
-            var budget = await _repo.FirstOrDefaultAsync<Budget>(b => b.CompetenceYm == ym, ct, track: false);
-            if (budget is not null)
-                current = await GetPlannedAsync(budget.Id, accountId, ct);
-            if (current == amount)
-                continue;
-            await UpsertPlannedForAccountAsync(accountId, [ym], amount, ct);
-        }
     }
 }

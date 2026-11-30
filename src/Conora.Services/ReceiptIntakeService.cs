@@ -328,7 +328,8 @@ public sealed class ReceiptIntakeService
             }
 
             var mime = ResolveMime(intake.ImageObjectKey);
-            var extracted = await ExtractAsync(bytes, mime, ct);
+            var prepared = ReceiptImageShrink.ForReading(bytes, mime);
+            var extracted = await ExtractAsync(prepared.Bytes, prepared.MimeType, ct);
 
             // A missing or unreadable CNPJ is a gap the user can fill. It does not discard the photo.
             // Cupom = has valor pago → expense; boleto = no valor pago → budget. Independent of which screen opened the camera.
@@ -711,6 +712,8 @@ public sealed class ReceiptIntakeService
                 tenant.Set(usuarioId);
                 var service = scope.ServiceProvider.GetRequiredService<ReceiptIntakeService>();
                 await service.ProcessAsync(intakeId, CancellationToken.None);
+                var whatsapp = scope.ServiceProvider.GetRequiredService<WhatsAppService>();
+                await whatsapp.SendReceiptOutcomeAsync(intakeId, CancellationToken.None);
             }
             catch (Exception ex)
             {

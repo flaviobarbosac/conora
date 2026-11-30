@@ -16,5 +16,9 @@ public class PatrimonyItemConfiguration : IEntityTypeConfiguration<PatrimonyItem
         builder.HasIndex(e => new { e.UsuarioId, e.CategoryId })
             .HasFilter("\"DeletedAt\" IS NULL")
             .HasDatabaseName("IX_patrimony_items_UsuarioId_Category");
+        builder.HasIndex(e => new { e.UsuarioId, e.LifeProjectId })
+            .IsUnique()
+            .HasFilter("\"DeletedAt\" IS NULL AND \"LifeProjectId\" IS NOT NULL")
+            .HasDatabaseName("IX_patrimony_items_Usuario_LifeProject");
     }
 }
