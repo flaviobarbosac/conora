@@ -54,6 +54,8 @@ public static class DependencyInjection
         services.AddScoped<VoiceCommandService>();
         services.AddScoped<WhatsAppService>();
         services.AddScoped<PushNotificationService>();
+        services.AddScoped<BudgetAttentionNotifier>();
+        services.AddScoped<BillsDueTodayService>();
         services.AddScoped<ReceiptIntakeService>();
         services.Configure<SesFeedbackOptions>(configuration.GetSection(SesFeedbackOptions.SectionName));
         services.AddSingleton<SnsMessageVerifier>();

@@ -6,6 +6,7 @@ public class PatrimonyItem : ModelBase, ITenantOwned
 {
     public Guid UsuarioId { get; set; }
     public Guid CategoryId { get; private set; }
+    public Guid? LifeProjectId { get; private set; }
     public string Name { get; private set; } = default!;
     public decimal Amount { get; private set; }
 
@@ -39,4 +40,6 @@ public class PatrimonyItem : ModelBase, ITenantOwned
     }
 
     public void SetCategory(Guid categoryId) => CategoryId = categoryId;
+
+    public void LinkLifeProject(Guid lifeProjectId) => LifeProjectId = lifeProjectId;
 }

@@ -181,6 +181,7 @@ public async Task<BudgetResponse> GetAsync(string competenceYm, CancellationToke
             sections.First(s => s.Section == CategorySection.LifeProject).ActualAmount,
             sections.First(s => s.Section == CategorySection.Essential).ActualAmount,
             sections.First(s => s.Section == CategorySection.Social).ActualAmount);
+        var (priorEffect, sequenceBalance) = await ResolveSequenceAsync(ym, monthResult, scope, ct);
         return new BudgetResponse(
             ym,
             mode,
@@ -195,7 +196,9 @@ public async Task<BudgetResponse> GetAsync(string competenceYm, CancellationToke
             displayLines,
             scope,
             canEdit,
-            scope == SharingScope.Family ? ownerId : null);
+            scope == SharingScope.Family ? ownerId : null,
+            priorEffect,
+            sequenceBalance);
     }
 
 public async Task<CategoryMemberBreakdownResponse> GetCategoryBreakdownAsync(

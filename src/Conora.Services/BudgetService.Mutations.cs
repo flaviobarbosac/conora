@@ -42,7 +42,9 @@ public sealed partial class BudgetService
         }
 
         await _uow.SaveChangesAsync(ct);
-        return await GetAsync(ym, ct, scope);
+        var saved = await GetAsync(ym, ct, scope);
+        await SignalAttentionAsync(saved, request.Lines.Select(line => line.CategoryId), ct);
+        return saved;
     }
 
     public async Task<BudgetResponse> DeleteLineAsync(string competenceYm, Guid categoryId, CancellationToken ct)
@@ -65,7 +67,9 @@ public sealed partial class BudgetService
 
         _repo.SoftDelete(line);
         await _uow.SaveChangesAsync(ct);
-        return await GetAsync(ym, ct);
+        var saved = await GetAsync(ym, ct);
+        await SignalAttentionAsync(saved, [categoryId], ct);
+        return saved;
     }
 
     public async Task<BudgetResponse> CopyFromPreviousAsync(
@@ -97,7 +101,9 @@ public sealed partial class BudgetService
         }
 
         await _uow.SaveChangesAsync(ct);
-        return await GetAsync(ym, ct);
+        var saved = await GetAsync(ym, ct);
+        await SignalAttentionAsync(saved, saved.Lines.Select(line => line.CategoryId).OfType<Guid>(), ct);
+        return saved;
     }
 
     public async Task<BudgetResponse> RepeatAsync(string competenceYm, RepeatBudgetRequest request, CancellationToken ct)
@@ -137,6 +143,8 @@ public sealed partial class BudgetService
         }
 
         await _uow.SaveChangesAsync(ct);
+        for (var i = 0; i < request.MonthCount; i++)
+            await SignalMonthAsync(Competence.AddMonths(startYm, i), [request.CategoryId], ct);
         return await GetAsync(startYm, ct);
     }
 
@@ -188,6 +196,8 @@ public sealed partial class BudgetService
         }
 
         await _uow.SaveChangesAsync(ct);
+        for (var i = 0; i < request.InstallmentCount; i++)
+            await SignalMonthAsync(Competence.AddMonths(startYm, i), [request.CategoryId], ct);
         return await GetAsync(startYm, ct);
     }
 

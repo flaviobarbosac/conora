@@ -1,9 +1,11 @@
+using System.Globalization;
 using Conora.Domain.Entities;
 using Conora.Domain.Enums;
 using Conora.Domain.Ports;
 using Conora.Domain.Services;
 using Conora.Infrastructure.Billing;
 using Conora.Infrastructure.Persistence;
+using Conora.Services.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -16,6 +18,7 @@ public sealed class TrialEndingNoticeService
 {
     private readonly AppDbContext _db;
     private readonly IEmailSender _email;
+    private readonly PushNotificationService _push;
     private readonly IConfiguration _config;
     private readonly ILogger<TrialEndingNoticeService> _logger;
     private readonly long _hotmartProductId;
@@ -23,12 +26,14 @@ public sealed class TrialEndingNoticeService
     public TrialEndingNoticeService(
         AppDbContext db,
         IEmailSender email,
+        PushNotificationService push,
         IConfiguration config,
         ILogger<TrialEndingNoticeService> logger,
         IOptions<HotmartOptions> hotmart)
     {
         _db = db;
         _email = email;
+        _push = push;
         _config = config;
         _logger = logger;
         _hotmartProductId = hotmart.Value.ProductId;
@@ -92,6 +97,7 @@ public sealed class TrialEndingNoticeService
             try
             {
                 await _email.SendAsync(user.Email, "Sua degustação no Conora termina amanhã", Notice(user.Name, link), ct);
+                await TryPushAsync(user.Id, state.TrialEndsAt, ct);
                 user.MarkTrialEndingNotice(state.TrialEndsAt);
                 sent++;
             }
@@ -143,6 +149,37 @@ public sealed class TrialEndingNoticeService
         }
 
         return map;
+    }
+
+    private async Task TryPushAsync(Guid userId, DateTime trialEndsUtc, CancellationToken ct)
+    {
+        try
+        {
+            var date = TrialDate(trialEndsUtc);
+            await _push.SendAsync(
+                new SendPushRequest(
+                    "Conora",
+                    $"Sua degustação no Conora termina em {date}.",
+                    new Dictionary<string, string>
+                    {
+                        ["type"] = "trial_ending",
+                        ["route"] = "/plano"
+                    },
+                    [userId]),
+                ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Trial ending push failed for {UserId}.", userId);
+        }
+    }
+
+    private static string TrialDate(DateTime trialEndsUtc)
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(
+            OperatingSystem.IsWindows() ? "E. South America Standard Time" : "America/Sao_Paulo");
+        var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(trialEndsUtc, DateTimeKind.Utc), zone);
+        return local.ToString("dd/MM/yyyy", CultureInfo.GetCultureInfo("pt-BR"));
     }
 
     private static bool AlreadySent(DateTime? sentFor, DateTime trialEnds)

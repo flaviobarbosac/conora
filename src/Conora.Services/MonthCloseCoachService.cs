@@ -1,5 +1,6 @@
 using System.Globalization;
 using Conora.Domain.Entities;
+using Conora.Domain.Enums;
 using Conora.Domain.Services;
 using Conora.Repository.Interface;
 using Conora.Services.Contracts;
@@ -19,6 +20,7 @@ public sealed class MonthCloseCoachService
     private readonly IFinanceRepository _repo;
     private readonly IUnitOfWork _uow;
     private readonly PushNotificationService _push;
+    private readonly FamilyGroupService _family;
     private readonly ILogger<MonthCloseCoachService> _logger;
 
     public MonthCloseCoachService(
@@ -27,6 +29,7 @@ public sealed class MonthCloseCoachService
         IFinanceRepository repo,
         IUnitOfWork uow,
         PushNotificationService push,
+        FamilyGroupService family,
         ILogger<MonthCloseCoachService> logger)
     {
         _budgets = budgets;
@@ -34,7 +37,34 @@ public sealed class MonthCloseCoachService
         _repo = repo;
         _uow = uow;
         _push = push;
+        _family = family;
         _logger = logger;
+    }
+
+    /// <summary>Tells every group member the month was closed. Alone, only the person who closed it.</summary>
+    public async Task NotifyClosedAsync(string competenceYm, CancellationToken ct)
+    {
+        var ym = Competence.Require(competenceYm);
+        var recipients = await _family.GetReadableUsuarioIdsAsync(ct, SharingScope.Family);
+        try
+        {
+            await _push.SendAsync(
+                new SendPushRequest(
+                    "Conora",
+                    $"O orçamento de {MonthLabel(ym)} foi fechado.",
+                    new Dictionary<string, string>
+                    {
+                        ["type"] = "month_closed",
+                        ["route"] = "/raio-x?competenceYm=" + Uri.EscapeDataString(ym),
+                        ["competenceYm"] = ym
+                    },
+                    recipients),
+                ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Month-closed push failed for {CompetenceYm}", ym);
+        }
     }
 
     public async Task NotifyIfNeededAsync(string competenceYm, CancellationToken ct)

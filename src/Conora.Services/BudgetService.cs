@@ -70,6 +70,7 @@ public sealed partial class BudgetService
     private readonly CategoryService _categories;
     private readonly FamilyGroupService _family;
     private readonly ICategoryAccessPolicyFactory _categoryAccess;
+    private readonly BudgetAttentionNotifier _attention;
 
     public BudgetService(
         IFinanceRepository repo,
@@ -78,7 +79,8 @@ public sealed partial class BudgetService
         MonthService months,
         CategoryService categories,
         FamilyGroupService family,
-        ICategoryAccessPolicyFactory categoryAccess)
+        ICategoryAccessPolicyFactory categoryAccess,
+        BudgetAttentionNotifier attention)
     {
         _repo = repo;
         _uow = uow;
@@ -87,6 +89,16 @@ public sealed partial class BudgetService
         _categories = categories;
         _family = family;
         _categoryAccess = categoryAccess;
+        _attention = attention;
+    }
+
+    private async Task SignalAttentionAsync(BudgetResponse budget, IEnumerable<Guid> categoryIds, CancellationToken ct)
+        => await _attention.NotifyAsync(budget, categoryIds, ct);
+
+    private async Task SignalMonthAsync(string ym, IEnumerable<Guid> categoryIds, CancellationToken ct, SharingScope? scope = null)
+    {
+        var budget = await GetAsync(ym, ct, scope);
+        await _attention.NotifyAsync(budget, categoryIds, ct);
     }
 
     /// <param name="attentionPercent">Start of the yellow Attention band (1–99). Limit at 100% and Exceeded above stay fixed.</param>

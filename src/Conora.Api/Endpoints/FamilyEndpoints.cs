@@ -98,6 +98,12 @@ public static class FamilyEndpoints
         group.MapPost("/owner-transfer/{token}/accept", async (string token, FamilyGroupService service, CancellationToken ct) =>
             Results.Ok(await service.AcceptOwnerTransferAsync(token, ct)));
 
+        group.MapPost("/owner-transfer/{token}/decline", async (string token, FamilyGroupService service, CancellationToken ct) =>
+        {
+            await service.DeclineOwnerTransferAsync(token, ct);
+            return Results.NoContent();
+        });
+
         group.MapPost("/owner-transfer/store-cancelled", async (FamilyGroupService service, CancellationToken ct) =>
         {
             await service.ConfirmStoreCancelledAsync(ct);

@@ -14,7 +14,9 @@ public sealed record PatrimonyItemResponse(
     CategorySection Section,
     string GroupName,
     decimal Amount,
-    string? CategoryCode = null);
+    string? CategoryCode = null,
+    Guid? LifeProjectId = null,
+    string? LifeProjectName = null);
 
 public sealed record PatrimonyGroupTotal(string GroupName, CategorySection Section, decimal Amount);
 
