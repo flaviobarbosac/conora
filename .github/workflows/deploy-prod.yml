@@ -19,7 +19,9 @@ env:
 jobs:
   test-build-deploy:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
-    runs-on: ubuntu-latest
+    # ubuntu-latest is Ubuntu 26.04 with Docker 29 containerd. That image fails
+    # while extracting the Buildx image (parent snapshot does not exist).
+    runs-on: ubuntu-24.04
     environment: production
     steps:
       - uses: actions/checkout@v4
