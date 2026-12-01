@@ -109,7 +109,8 @@ public sealed class HelpService
                 new("Visão macro", "Três blocos: orçamento (previsto × realizado), patrimônio (ativo e passivo) e projetos de vida (horizontes)."),
                 new("Grupo familiar", "Com vínculo ativo, os totais refletem a visão consolidada (categorias Família). Contas Pessoal do outro membro não entram na sua soma."),
                 new("Projetos de vida", "Três barras: verde curto, amarelo médio, azul longo. Vermelho só quando o acumulado passa a meta (Acima da meta). Clique abre a lista filtrada."),
-                new("Alertas", "Avisos de orçamento, limite de cartão e mês negativo.")
+                new("Alertas", "Avisos de orçamento, limite de cartão e mês negativo."),
+                new("Como lançar", "No círculo do Início há dois jeitos: foto do comprovante e lançamento manual, no lápis. A foto lê o valor. O lápis abre o lançamento para preencher na mão.")
             ]),
 
         new("lancamentos", "Lançamentos",
@@ -289,15 +290,6 @@ public sealed class HelpService
                 new("Vínculo", "Em Configurações, informe o telefone deste celular e abra a conversa no aparelho."),
                 new("Confirmação", "A mensagem vira rascunho. O lançamento só entra quando você confirma."),
                 new("Abrir o aplicativo", "O endereço conora.com.br/app abre o Conora instalado. Validar e-mail e redefinir senha continuam abrindo o aplicativo do mesmo jeito."),
-            ]),
-
-        new("ia", "Ian",
-            "Agente de voz na tela inicial. Abre telas, lança despesa ou receita e registra orçamento.",
-            [
-                new("Navegação", "Peça a tela, por exemplo orçamento ou lançamentos."),
-                new("Lançamento", "Diga se é despesa ou receita, o valor, a data, a descrição, a categoria e a conta."),
-                new("Orçamento", "Diga que é um orçamento, o valor e a categoria. Se a categoria não existir, o Ian mostra as opções."),
-                new("Raio-X", "Pergunte para onde a renda foi, ou peça o detalhe de uma seção. Usa os valores que o Raio-X já mostra, inclusive dos últimos meses."),
             ]),
 
         new("menu", "Menu e preferências",

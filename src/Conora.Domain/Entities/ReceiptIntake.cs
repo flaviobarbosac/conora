@@ -79,8 +79,7 @@ public class ReceiptIntake : ModelBase, ITenantOwned
     }
 
     public bool HasRequiredPhotoFields()
-        => !string.IsNullOrWhiteSpace(ExtractedCnpj)
-           && !string.IsNullOrWhiteSpace(ExtractedName)
+        => !string.IsNullOrWhiteSpace(ExtractedName)
            && ExtractedAmount is > 0
            && ExtractedOccurredAt is not null;
 

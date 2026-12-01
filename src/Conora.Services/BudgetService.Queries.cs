@@ -10,6 +10,34 @@ namespace Conora.Services;
 
 public sealed partial class BudgetService
 {
+/// <summary>
+/// Realizado of the month on the viewer's chart. Family peers are folded onto the local category.
+/// </summary>
+public async Task<Dictionary<Guid, decimal>> GetChartActualsAsync(
+    string competenceYm,
+    CancellationToken ct,
+    SharingScope? sharingScope = null)
+{
+    var ym = Competence.Require(competenceYm);
+    var scope = await _family.ResolveSharingScopeAsync(sharingScope, ct);
+    var userIds = await _family.GetReadableUsuarioIdsAsync(ct, scope);
+    var accounts = (await _categories.ListAsync(null, true, false, ct)).ToDictionary(c => c.Id);
+    return await ActualsOnChartAsync(ym, scope, userIds, accounts, ct);
+}
+
+private async Task<Dictionary<Guid, decimal>> ActualsOnChartAsync(
+    string ym,
+    SharingScope scope,
+    IReadOnlyList<Guid> userIds,
+    Dictionary<Guid, CategoryResponse> accounts,
+    CancellationToken ct)
+{
+    var actuals = await GetActualsAsync(ym, ct, scope);
+    if (userIds.Count > 1)
+        actuals = await RemapActualsAsync(actuals, accounts, userIds, ct);
+    return actuals;
+}
+
 public async Task<Dictionary<Guid, decimal>> GetActualsAsync(
         string competenceYm,
         CancellationToken ct,
@@ -121,9 +149,7 @@ public async Task<BudgetResponse> GetAsync(string competenceYm, CancellationToke
 
         await ApplyLifeProjectParcelsAsync(plannedById, [ym], scope, accounts, ct);
 
-        var actuals = await GetActualsAsync(ym, ct, scope);
-        if (multi)
-            actuals = await RemapActualsAsync(actuals, accounts, userIds, ct);
+        var actuals = await ActualsOnChartAsync(ym, scope, userIds, accounts, ct);
 
         // Never expose peer IncomeSource names; diagnosis remains personal.
         var selfId = _family.RequireUserId();

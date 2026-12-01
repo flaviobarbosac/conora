@@ -422,6 +422,12 @@ public sealed partial class WhatsAppService
             return await PersistReadyReceiptAsync(updated, phone, ct);
         }
 
+        if (intake.WhatsAppAwaiting == WhatsAppReceiptAwaiting.Confirm)
+        {
+            var ready = await _receipts.GetAsync(intake.Id, ct);
+            return await PersistReadyReceiptAsync(ready, phone, ct);
+        }
+
         return null;
     }
 

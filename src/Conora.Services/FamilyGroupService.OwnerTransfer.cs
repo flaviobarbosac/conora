@@ -41,25 +41,8 @@ public sealed partial class FamilyGroupService
         var link = $"{PublicWebBase()}/app/grupo/owner/{transfer.Token}";
         try
         {
-            await _email.SendAsync(
-                to.Email,
-                $"{from.Name} convidou você para ser a responsável pelo orçamento no Conora",
-                new EmailContent(
-                    "Convite para cuidar do orçamento",
-                    [
-                        $"{from.Name} convidou você para ser a responsável pela edição do orçamento da família.",
-                        "Você precisa aceitar. Até lá, nada muda.",
-                        "Se aceitar, o previsto deste mês em diante é copiado para a sua conta e você pode editar. O orçamento de quem enviou fica somente leitura.",
-                        "Se recusar ou não responder, nada muda e o orçamento segue como estava.",
-                        "A assinatura continua com quem paga."
-                    ])
-                {
-                    Preheader = "Você recebeu um convite para ser a pessoa responsável pelo orçamento. Precisa aceitar.",
-                    ActionLabel = "Aceitar",
-                    ActionUrl = link,
-                    Note = "Se você não responder, nada muda. O convite vale por 7 dias. A assinatura continua com quem paga."
-                },
-                ct);
+            var ownerMail = ConoraEmailCatalog.BudgetOwner(from.Name, link);
+            await _email.SendAsync(to.Email, ownerMail.Subject, ownerMail.Content, ct);
         }
         catch (Exception ex)
         {

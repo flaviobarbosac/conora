@@ -65,23 +65,8 @@ public sealed partial class FamilyGroupService
         var link = $"{PublicWebBase()}/app/grupo/convite/{invite.Token}";
         try
         {
-            await _email.SendAsync(
-                email,
-                $"{me.Name} convidou você para o grupo no Conora",
-                new EmailContent(
-                    $"{me.Name} convidou você",
-                    [
-                        $"{me.Name} convidou você para compartilhar o orçamento familiar no Conora.",
-                        "Abra o link na loja do app (Google Play ou App Store), assine o plano do grupo se ainda não tiver, e depois aceite o convite com este mesmo e-mail.",
-                        "Se você já paga o Individual sozinho, o aceite cancela essa cobrança para não pagar em dobro."
-                    ])
-                {
-                    Preheader = "Convite para o grupo familiar no Conora — abre a loja.",
-                    ActionLabel = "Abrir loja e aceitar",
-                    ActionUrl = link,
-                    Note = $"O convite vale até {invite.ExpiresAt:dd/MM/yyyy HH:mm} UTC."
-                },
-                ct);
+            var inviteMail = ConoraEmailCatalog.FamilyInvite(me.Name, link, invite.ExpiresAt);
+            await _email.SendAsync(email, inviteMail.Subject, inviteMail.Content, ct);
         }
         catch (Exception ex)
         {
@@ -245,16 +230,8 @@ public sealed partial class FamilyGroupService
         {
             try
             {
-                await _email.SendAsync(
-                    inviter.Email,
-                    $"{user.Name} entrou no seu grupo no Conora",
-                    new EmailContent(
-                        $"{user.Name} entrou no grupo",
-                        [$"{user.Name} ({user.Email}) aceitou seu convite e agora faz parte do grupo familiar no Conora."])
-                    {
-                        Preheader = "Novo membro no grupo familiar."
-                    },
-                    ct);
+                var joined = ConoraEmailCatalog.FamilyJoined(user.Name, user.Email);
+                await _email.SendAsync(inviter.Email, joined.Subject, joined.Content, ct);
             }
             catch (Exception ex)
             {

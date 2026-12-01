@@ -11,6 +11,23 @@ public static class ConsoleEndpoints
 {
     public static IEndpointRouteBuilder MapConsoleEndpoints(this IEndpointRouteBuilder app)
     {
+        app.MapGet("/console/emails", (HttpContext http, EmailPreviewService service) =>
+        {
+            if (!IsConsoleOperator(http))
+                return Forbidden();
+
+            return Results.Ok(service.List());
+        }).WithTags("Console").RequireAuthorization();
+
+        app.MapGet("/console/emails/{key}/preview", (string key, HttpContext http, EmailPreviewService service) =>
+        {
+            if (!IsConsoleOperator(http))
+                return Forbidden();
+
+            var preview = service.Render(key);
+            return preview is null ? Results.NotFound() : Results.Ok(preview);
+        }).WithTags("Console").RequireAuthorization();
+
         app.MapGet("/console/kpis", async (HttpContext http, ConsoleService service, CancellationToken ct) =>
         {
             if (!IsConsoleOperator(http))

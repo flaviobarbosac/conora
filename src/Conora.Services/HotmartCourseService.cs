@@ -13,9 +13,6 @@ namespace Conora.Services;
 /// </summary>
 public sealed class HotmartCourseService
 {
-    private const string PlayStoreUrl = "https://play.google.com/store/apps/details?id=br.com.conora.app";
-    private const string AppStoreUrl = "https://apps.apple.com/br/app/id6825791102";
-
     private readonly IHotmartCourseStore _purchases;
     private readonly IUserRepository _users;
     private readonly IPreRegistrationRepository _preRegistrations;
@@ -131,7 +128,8 @@ public sealed class HotmartCourseService
         try
         {
             var name = await DisplayNameAsync(purchase.Email, ct);
-            await _email.SendAsync(purchase.Email, "Seu Conora está liberado", ReleaseEmail(name), ct);
+            var release = ConoraEmailCatalog.HotmartRelease(name);
+            await _email.SendAsync(purchase.Email, release.Subject, release.Content, ct);
             purchase.MarkReleaseEmailSent();
         }
         catch (Exception ex)
@@ -171,30 +169,6 @@ public sealed class HotmartCourseService
             return pending.Name.Trim();
         return "olá";
     }
-
-    private static EmailContent ReleaseEmail(string name) => new(
-        $"{name}, o Conora está liberado para você.",
-        [
-            "Noventa e oito dias depois da sua compra na Hotmart, o aplicativo está pronto para baixar.",
-            "Entre com o mesmo e-mail da compra. Sua conta de aluno abre com 90 dias no Conora.",
-            "Vivendo bem o presente, planejando um futuro melhor."
-        ])
-    {
-        Preheader = "Seu Conora de aluno está liberado na App Store e no Google Play.",
-        Subtitle = "Vivendo bem o presente, planejando um futuro melhor.",
-        Steps =
-        [
-            new EmailStep("Baixe o aplicativo", "App Store no iPhone ou Google Play no Android."),
-            new EmailStep("Entre com este e-mail", "É o mesmo endereço que você usou na Hotmart."),
-            new EmailStep("Comece pelo hoje", "Registre o que entrou e o que saiu. O resto do mês se organiza em cima disso.")
-        ],
-        Links =
-        [
-            new EmailLink("Baixar na App Store", AppStoreUrl),
-            new EmailLink("Baixar no Google Play", PlayStoreUrl)
-        ],
-        Note = "O acesso de aluno vale 90 dias a partir da sua conta no Conora."
-    };
 
     public Task<HotmartStudentPage> ListStudentsAsync(
         string? email,

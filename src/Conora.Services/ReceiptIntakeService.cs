@@ -225,8 +225,12 @@ public sealed class ReceiptIntakeService
         if (categoryId is null)
             throw new ValidationException("categoryId", "Informe a categoria.");
 
-        var accountId = request.AccountId ?? intake.SelectedBankAccountId
+        var accountId = request.AccountId
+                        ?? intake.SelectedBankAccountId
+                        ?? await ResolveFallbackBankAccountAsync(intake, ct)
                         ?? throw new ValidationException("accountId", "Informe a conta bancária.");
+        if (intake.SelectedBankAccountId is null)
+            intake.SetBankAccount(accountId);
 
         if (await IsDuplicateAsync(description, amount, occurredAt, ct) && !request.ConfirmDuplicate)
             throw new ValidationException("duplicate",
@@ -502,9 +506,6 @@ public sealed class ReceiptIntakeService
 
     private async Task TryAutoPersistAsync(ReceiptIntake intake, CancellationToken ct)
     {
-        // App and share must show the amount field before saving. WhatsApp still confirms alone.
-        if (intake.Channel is ReceiptChannel.App or ReceiptChannel.ShareTarget)
-            return;
         if (intake.Status != ReceiptIntakeStatus.Ready)
             return;
         if (string.IsNullOrWhiteSpace(intake.ProposedCategoryCode))
@@ -516,6 +517,13 @@ public sealed class ReceiptIntakeService
 
         try
         {
+            if (intake.SelectedBankAccountId is null && intake.Purpose != ReceiptPurpose.BudgetBoleto)
+            {
+                var fallback = await ResolveFallbackBankAccountAsync(intake, ct);
+                if (fallback is Guid bankId)
+                    intake.SetBankAccount(bankId);
+            }
+
             if (intake.Purpose == ReceiptPurpose.BudgetBoleto)
             {
                 if (intake.ExtractedOccurredAt is null)
@@ -562,6 +570,32 @@ public sealed class ReceiptIntakeService
             intake.SetBankAccount(id);
     }
 
+    private async Task<Guid?> ResolveFallbackBankAccountAsync(ReceiptIntake intake, CancellationToken ct)
+    {
+        var userId = _tenant.UsuarioId
+                     ?? throw new UnauthorizedAccessException("Tenant não autenticado.");
+        if (intake.SupplierId is Guid supplierId)
+        {
+            var preferred = await ResolvePreferredBankAccountAsync(supplierId, userId, ct);
+            if (preferred is Guid id)
+                return id;
+        }
+
+        return await ResolveDefaultBankAccountAsync(userId, ct);
+    }
+
+    private async Task<Guid?> ResolveDefaultBankAccountAsync(Guid usuarioId, CancellationToken ct)
+    {
+        var accounts = await _repo.ListAsync<Account>(
+            a => a.UsuarioId == usuarioId && !a.IsArchived && a.DeletedAt == null,
+            ct);
+        if (accounts.Count == 0)
+            return null;
+        if (accounts.Count == 1)
+            return accounts[0].Id;
+        return accounts.OrderByDescending(a => a.CreatedAt).Select(a => a.Id).First();
+    }
+
     private async Task<Guid?> ResolvePreferredBankAccountAsync(
         Guid supplierId, Guid usuarioId, CancellationToken ct)
     {
@@ -570,7 +604,7 @@ public sealed class ReceiptIntakeService
             return null;
 
         var account = await _repo.GetAsync<Account>(preferred.Value, ct);
-        if (account is null || account.UsuarioId != usuarioId || account.DeletedAt is not null)
+        if (account is null || account.UsuarioId != usuarioId || account.IsArchived)
             return null;
 
         return preferred;
@@ -769,8 +803,6 @@ public sealed class ReceiptIntakeService
     internal static IReadOnlyList<string> MissingPhotoFields(ReceiptIntake intake)
     {
         var missing = new List<string>();
-        if (string.IsNullOrWhiteSpace(intake.ExtractedCnpj))
-            missing.Add("cnpj");
         if (string.IsNullOrWhiteSpace(intake.ExtractedName))
             missing.Add("fornecedor");
         if (intake.ExtractedOccurredAt is null)

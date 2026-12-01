@@ -39,11 +39,20 @@ public sealed class PendingDebtService
                 c => !c.IsPendingReview && c.Level == CategoryLevel.Analytical,
                 ct))
             .ToDictionary(c => c.Id);
-        var actuals = await _budgets.GetActualsAsync(ym, ct);
+        var actuals = await _budgets.GetChartActualsAsync(ym, ct);
         var taken = (await _repo.ListAsync<PendingDebt>(d => d.CompetenceYm == ym, ct))
             .Select(d => d.CategoryId)
             .ToHashSet();
 
+        return SelectOpenGaps(lines, categories, actuals, taken);
+    }
+
+    internal static IReadOnlyList<CloseGapResponse> SelectOpenGaps(
+        IEnumerable<BudgetLine> lines,
+        IReadOnlyDictionary<Guid, Category> categories,
+        IReadOnlyDictionary<Guid, decimal> actuals,
+        IReadOnlySet<Guid> taken)
+    {
         var gaps = new List<CloseGapResponse>();
         foreach (var line in lines)
         {

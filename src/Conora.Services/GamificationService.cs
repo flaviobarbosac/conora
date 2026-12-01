@@ -78,16 +78,17 @@ public sealed class GamificationService
         var ym = Competence.Require(competenceYm);
         var lockRow = await _repo.FirstOrDefaultAsync<MonthLock>(m => m.CompetenceYm == ym, ct, track: false);
         var dash = await _dashboard.GetAsync(ym, ct);
-        var within = await IsWithinBudgetAsync(ym, ct);
+        var budgetClose = await BuildBudgetCloseAsync(ym, ct);
         var journey = await BuildJourneyStepsAsync(ct);
         var next = user.QuietMode ? null : journey.FirstOrDefault(s => !s.Completed);
-        string? celebration = null;
-        if (lockRow is { IsClosed: true } && !user.QuietMode)
-        {
-            celebration = within
-                ? "Mês fechado dentro do orçamento. Bom ritmo."
-                : "Mês fechado. O próximo passo continua disponível.";
-        }
+        var reserve = await BuildReserveThermometerAsync(ym, user.ReserveTargetMonths, ct);
+        var celebration = MonthValueReturn.Build(
+            ym,
+            budgetClose.IsClosed,
+            budgetClose.PlannedExpense,
+            budgetClose.ActualExpense,
+            reserve.MonthsCovered,
+            user.QuietMode);
 
         return new MonthCloseSummaryResponse(
             ym,
@@ -98,7 +99,7 @@ public sealed class GamificationService
             dash.IncomeTotal,
             dash.ExpenseTotal,
             dash.Result,
-            within,
+            budgetClose.WithinBudget,
             user.QuietMode,
             celebration,
             next);
@@ -359,40 +360,39 @@ public sealed class GamificationService
         return best;
     }
 
-    private async Task<bool> IsWithinBudgetAsync(string ym, CancellationToken ct)
+    private async Task<(decimal Planned, decimal Actual)> CeilingTotalsAsync(string ym, CancellationToken ct)
     {
         var budget = await _repo.FirstOrDefaultAsync<Budget>(b => b.CompetenceYm == ym, ct, track: false);
         if (budget is null)
-            return false;
+            return (0, 0);
         var lines = await _repo.ListAsync<BudgetLine>(l => l.BudgetId == budget.Id, ct);
         if (lines.Count == 0)
-            return false;
-        var planned = lines.Sum(l => Math.Abs(l.PlannedAmount));
-        if (planned <= 0)
-            return false;
-        var actuals = await _budgets.GetActualsAsync(ym, ct);
+            return (0, 0);
+
         var expenseIds = (await _categories.ListAsync(null, true, true, ct))
             .Where(c => c.Section is CategorySection.Essential or CategorySection.Social or CategorySection.LifeProject
-                or CategorySection.Discount)
+                or CategorySection.Discount or CategorySection.Debt)
             .Select(c => c.Id)
             .ToHashSet();
+        var planned = lines
+            .Where(l => expenseIds.Contains(l.CategoryId))
+            .Sum(l => Math.Abs(l.PlannedAmount));
+        var actuals = await _budgets.GetChartActualsAsync(ym, ct);
         var actual = actuals.Where(kv => expenseIds.Contains(kv.Key)).Sum(kv => Math.Abs(kv.Value));
-        return actual <= planned;
+        return (planned, actual);
+    }
+
+    private async Task<bool> IsWithinBudgetAsync(string ym, CancellationToken ct)
+    {
+        var (planned, actual) = await CeilingTotalsAsync(ym, ct);
+        return planned > 0 && actual <= planned;
     }
 
     private async Task<BudgetCloseStatusResponse> BuildBudgetCloseAsync(string ym, CancellationToken ct)
     {
         var lockRow = await _repo.FirstOrDefaultAsync<MonthLock>(m => m.CompetenceYm == ym, ct, track: false);
         var budget = await _repo.FirstOrDefaultAsync<Budget>(b => b.CompetenceYm == ym, ct, track: false);
-        decimal planned = 0;
-        decimal actual = 0;
-        if (budget is not null)
-        {
-            var lines = await _repo.ListAsync<BudgetLine>(l => l.BudgetId == budget.Id, ct);
-            planned = lines.Sum(l => Math.Abs(l.PlannedAmount));
-            var actuals = await _budgets.GetActualsAsync(ym, ct);
-            actual = actuals.Sum(kv => Math.Abs(kv.Value));
-        }
+        var (planned, actual) = await CeilingTotalsAsync(ym, ct);
 
         return new BudgetCloseStatusResponse(
             ym,

@@ -15,11 +15,13 @@ public sealed class EmailLayoutRenderer
 
     private readonly string _assetBaseUrl;
     private readonly string _brandName;
+    private readonly string _helpUrl;
 
-    public EmailLayoutRenderer(string assetBaseUrl, string brandName)
+    public EmailLayoutRenderer(string assetBaseUrl, string brandName, string helpUrl)
     {
         _assetBaseUrl = assetBaseUrl.TrimEnd('/');
         _brandName = brandName;
+        _helpUrl = helpUrl.Trim();
     }
 
     public string RenderHtml(EmailContent content)
@@ -138,6 +140,16 @@ public sealed class EmailLayoutRenderer
             sb.Append("""<tr><td style="height:20px; line-height:20px; font-size:0;">&nbsp;</td></tr>""");
         }
 
+        if (!string.IsNullOrWhiteSpace(_helpUrl))
+        {
+            sb.Append($"""
+                <tr><td class="px" style="padding:8px 48px 32px 48px; font-family:{FontStack};">
+                <p style="margin:0 0 8px 0; font-size:15px; line-height:24px; color:#4a5568;">A Central de Ajuda reúne o que você precisa para usar o {E(_brandName)}. Qualquer dúvida, procure por lá.</p>
+                <a href="{E(_helpUrl)}" target="_blank" style="font-size:15px; font-weight:700; color:#375984; text-decoration:underline;">Central de Ajuda</a>
+                </td></tr>
+                """);
+        }
+
         sb.Append($"""
             <tr><td bgcolor="#f4f7fb" class="px" style="background-color:#f4f7fb; padding:28px 48px; font-family:{FontStack}; border-top:1px solid #e2e8f0;">
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
@@ -188,6 +200,13 @@ public sealed class EmailLayoutRenderer
         if (!string.IsNullOrWhiteSpace(content.Note))
         {
             sb.AppendLine(content.Note);
+            sb.AppendLine();
+        }
+
+        if (!string.IsNullOrWhiteSpace(_helpUrl))
+        {
+            sb.AppendLine($"A Central de Ajuda reúne o que você precisa para usar o {_brandName}. Qualquer dúvida, procure por lá.");
+            sb.AppendLine($"Central de Ajuda: {_helpUrl}");
             sb.AppendLine();
         }
 

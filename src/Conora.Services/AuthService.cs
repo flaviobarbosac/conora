@@ -444,18 +444,8 @@ public sealed class AuthService
         var link = AuthLink("redefinir-senha", token);
         try
         {
-            await _email.SendAsync(user.Email, "Redefinir senha do Conora", new EmailContent(
-                "Defina sua senha",
-                [
-                    "Recebemos um pedido para criar ou trocar a senha desta conta.",
-                    "O link vale também para quem entrou com Google ou Apple. A senha nova passa a funcionar junto com o botão que você já usa."
-                ])
-            {
-                Preheader = "Link para definir a senha da sua conta Conora. Vale por 30 minutos.",
-                ActionLabel = "Definir senha",
-                ActionUrl = link,
-                Note = "O link expira em 30 minutos. Se você não pediu, ignore este e-mail."
-            }, ct);
+            var reset = ConoraEmailCatalog.Reset(link);
+            await _email.SendAsync(user.Email, reset.Subject, reset.Content, ct);
         }
         catch (Exception ex)
         {
@@ -703,18 +693,8 @@ public sealed class AuthService
         var link = AuthLink("validar-email", rawToken);
         try
         {
-            await _email.SendAsync(email, "Valide seu e-mail no Conora", new EmailContent(
-                "Confirme seu e-mail",
-                [
-                    "Para criar sua conta no Conora, confirme este endereço clicando no botão abaixo.",
-                    "Sem essa validação a conta não é criada."
-                ])
-            {
-                Preheader = "Link válido por 10 minutos para criar sua conta Conora.",
-                ActionLabel = "Validar e-mail",
-                ActionUrl = link,
-                Note = "O link expira em 10 minutos. Se você não pediu, ignore este e-mail."
-            }, ct);
+            var verify = ConoraEmailCatalog.Verify(link);
+            await _email.SendAsync(email, verify.Subject, verify.Content, ct);
         }
         catch (Exception ex)
         {
@@ -749,21 +729,8 @@ public sealed class AuthService
         {
             try
             {
-                await _email.SendAsync(user.Email, "Bem-vindo ao Conora", new EmailContent(
-                    $"Bem-vindo ao Conora, {user.Name}.",
-                    ["A organização da sua vida financeira começa aqui. Para aproveitar ao máximo, comece por estes três passos:"])
-                {
-                    Preheader = "Bem-vindo ao Conora. A organização da sua vida financeira começa aqui.",
-                    Subtitle = "Sua vida financeira, com clareza. Sua conta já está pronta para uso.",
-                    Steps =
-                    [
-                        new EmailStep("Cadastre suas contas", "Banco, cartão e carteira em um só painel."),
-                        new EmailStep("Defina seu orçamento do mês", "Limites por categoria e alertas automáticos."),
-                        new EmailStep("Convide sua família", "Acompanhem metas e despesas juntos.")
-                    ],
-                    ActionLabel = "Acessar minha conta",
-                    ActionUrl = $"{PublicWebBase()}/app/"
-                }, ct);
+                var welcome = ConoraEmailCatalog.Welcome(user.Name, $"{PublicWebBase()}/app/");
+                await _email.SendAsync(user.Email, welcome.Subject, welcome.Content, ct);
             }
             catch (Exception ex)
             {

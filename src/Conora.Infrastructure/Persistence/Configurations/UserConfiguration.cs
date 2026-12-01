@@ -39,6 +39,9 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.ThemeId).IsRequired().HasMaxLength(40);
         builder.Property(u => u.QuietMode).IsRequired();
         builder.Property(u => u.EmailsEnabled).IsRequired().HasDefaultValue(true);
+        builder.Property(u => u.UsageEmailStep).IsRequired().HasDefaultValue(0);
+        builder.Property(u => u.UsageEmailSentAt);
+        builder.Property(u => u.UsageEmailCatchUp).IsRequired().HasDefaultValue(false);
         builder.Property(u => u.WhatsAppNoticesEnabled).IsRequired().HasDefaultValue(true);
         builder.Property(u => u.ReserveTargetMonths).IsRequired();
         builder.Property(u => u.MonthCloseDay).IsRequired();

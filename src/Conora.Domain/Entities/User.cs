@@ -53,6 +53,15 @@ public class User : ModelBase
     public bool QuietMode { get; private set; }
     /// <summary>When false, Conora system e-mails are not sent (user opt-out). On for new accounts.</summary>
     public bool EmailsEnabled { get; private set; } = true;
+
+    /// <summary>How many of the six usage lessons were already sent.</summary>
+    public int UsageEmailStep { get; private set; }
+
+    /// <summary>When the last usage lesson went out.</summary>
+    public DateTime? UsageEmailSentAt { get; private set; }
+
+    /// <summary>Existing accounts receive the six lessons back to back. New accounts get one per day.</summary>
+    public bool UsageEmailCatchUp { get; private set; }
     /// <summary>When true, Conora may send WhatsApp notices and invites to the paired number. On for new accounts.</summary>
     public bool WhatsAppNoticesEnabled { get; private set; } = true;
     public int ReserveTargetMonths { get; private set; } = 6;
@@ -280,6 +289,20 @@ public class User : ModelBase
     public void SetTrialEndsAt(DateTime endsAtUtc) => TrialEndsAtUtc = endsAtUtc;
 
     public void MarkTrialEndingNotice(DateTime trialEndsAtUtc) => TrialEndingNoticeForUtc = trialEndsAtUtc;
+
+    public void MarkUsageEmailSent(DateTime utc)
+    {
+        UsageEmailStep++;
+        UsageEmailSentAt = utc;
+        if (UsageEmailStep >= 6)
+            UsageEmailCatchUp = false;
+    }
+
+    public void SkipUsageEmails()
+    {
+        UsageEmailStep = 6;
+        UsageEmailCatchUp = false;
+    }
 
     public void SetComplimentaryAccess(bool indefinite, DateTime? untilUtc)
     {

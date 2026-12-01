@@ -54,7 +54,7 @@ public sealed class SmtpEmailSender : IEmailSender
             Timeout = Math.Clamp(timeoutMs, 1_000, 60_000)
         };
 
-        var renderer = CreateRenderer();
+        var renderer = EmailLayoutFactory.Create(_configuration);
         using var message = new MailMessage
         {
             From = from,
@@ -90,17 +90,4 @@ public sealed class SmtpEmailSender : IEmailSender
         return new MailAddress(address, "Conora");
     }
 
-    private EmailLayoutRenderer CreateRenderer()
-    {
-        // Images must be absolute HTTPS URLs; default to the web app's public brand folder.
-        var assetBase = _configuration["Email:AssetBaseUrl"];
-        if (string.IsNullOrWhiteSpace(assetBase))
-        {
-            var web = (_configuration["App:PublicWebUrl"] ?? "https://conora.com.br").TrimEnd('/');
-            assetBase = $"{web}/app/brand";
-        }
-
-        var brandName = _configuration["Email:BrandName"];
-        return new EmailLayoutRenderer(assetBase, string.IsNullOrWhiteSpace(brandName) ? "Conora" : brandName);
-    }
 }

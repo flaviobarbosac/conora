@@ -96,7 +96,8 @@ public sealed class TrialEndingNoticeService
 
             try
             {
-                await _email.SendAsync(user.Email, "Sua degustação no Conora termina amanhã", Notice(user.Name, link), ct);
+                var notice = ConoraEmailCatalog.Trial(user.Name, link);
+                await _email.SendAsync(user.Email, notice.Subject, notice.Content, ct);
                 await TryPushAsync(user.Id, state.TrialEndsAt, ct);
                 user.MarkTrialEndingNotice(state.TrialEndsAt);
                 sent++;
@@ -184,20 +185,6 @@ public sealed class TrialEndingNoticeService
 
     private static bool AlreadySent(DateTime? sentFor, DateTime trialEnds)
         => sentFor is DateTime sent && Math.Abs((sent - trialEnds).TotalSeconds) < 2;
-
-    private static EmailContent Notice(string name, string link) => new(
-        $"{name}, sua degustação termina amanhã.",
-        [
-            "Falta um dia para o fim da sua degustação no Conora.",
-            "Assinando agora, você continua com o orçamento, os lançamentos e o mês que já começou a organizar.",
-            "Sem a assinatura, o acesso se encerra quando a degustação terminar. A gente adoraria que você seguisse."
-        ])
-    {
-        Preheader = "Assine e continue de onde você parou.",
-        Subtitle = "Vivendo bem o presente, planejando um futuro melhor.",
-        ActionLabel = "Assinar o Conora",
-        ActionUrl = link
-    };
 
     private string PublicWebBase()
     {

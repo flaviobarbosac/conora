@@ -25,6 +25,8 @@ public static class DependencyInjection
         services.AddScoped<PlanService>();
         services.AddScoped<HotmartCourseService>();
         services.AddScoped<TrialEndingNoticeService>();
+        services.AddScoped<UsageEmailService>();
+        services.AddScoped<EmailPreviewService>();
         services.AddScoped<IStoreSubscriptionBilling, StoreSubscriptionBilling>();
         services.AddScoped<MonthService>();
         services.AddScoped<PendingDebtService>();
