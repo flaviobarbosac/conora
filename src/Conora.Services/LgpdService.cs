@@ -169,23 +169,8 @@ public sealed class LgpdService
         var downloadUrl = BuildDownloadUrl(rawToken);
         var expiresLocal = FormatBrazilDate(expiresAt);
 
-        await _email.SendAsync(
-            user.Email,
-            "Seus dados do Conora estão prontos",
-            new EmailContent(
-                "Exportação de dados",
-                [
-                    "Sua planilha com os dados do Conora foi gerada e está pronta para download.",
-                    $"Seu arquivo estará disponível até {expiresLocal} e será excluído após essa data.",
-                    "O link abaixo funciona uma única vez. Depois do primeiro download ele expira.",
-                ])
-            {
-                Preheader = "Sua exportação LGPD está pronta para download.",
-                ActionLabel = "Baixar meus dados",
-                ActionUrl = downloadUrl,
-                Note = $"Disponível até {expiresLocal}. Link de uso único."
-            },
-            ct);
+        var ready = ConoraEmailCatalog.DataReady(downloadUrl, expiresLocal);
+        await _email.SendAsync(user.Email, ready.Subject, ready.Content, ct);
 
         AuditRecorder.Record(_audits, _correlation, "User", user.Id, "LgpdExportCompleted",
             new { user.Email, request.Id, expiresAt });
@@ -233,14 +218,8 @@ public sealed class LgpdService
         AuditRecorder.Record(_audits, _correlation, "User", user.Id, "LgpdDeletion", new { user.Email });
         await _uow.SaveChangesAsync(ct);
         await RevokeAppleAsync(user, body, ct);
-        await _email.SendAsync(
-            user.Email,
-            "Exclusão de dados",
-            new EmailContent("Exclusão de dados", ["Seu pedido de exclusão foi registrado."])
-            {
-                Preheader = "Pedido de exclusão registrado no Conora."
-            },
-            ct);
+        var deletion = ConoraEmailCatalog.Deletion();
+        await _email.SendAsync(user.Email, deletion.Subject, deletion.Content, ct);
     }
 
     private async Task RevokeAppleAsync(User user, DeleteAccountRequest? request, CancellationToken ct)

@@ -51,13 +51,6 @@ public sealed class NewAccountJornadaTests : IClassFixture<ApiFactory>
         });
         Assert.Equal(HttpStatusCode.OK, profileUpdate.StatusCode);
 
-        var account = await SendAsync(HttpMethod.Post, "/accounts", web.AccessToken, new
-        {
-            Name = "Conta corrente",
-            Kind = 0
-        });
-        Assert.Equal(HttpStatusCode.Created, account.StatusCode);
-
         var saved = await SendAsync(HttpMethod.Put, "/family/profile/jornada", web.AccessToken, new
         {
             Display = "shown",

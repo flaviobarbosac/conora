@@ -159,21 +159,46 @@ public sealed partial class BudgetService
         IReadOnlyList<Guid> userIds,
         CancellationToken ct)
     {
+        var remotes = new Dictionary<Guid, Category>();
+        foreach (var accountId in actuals.Keys)
+        {
+            if (accounts.ContainsKey(accountId))
+                continue;
+            var remote = await _repo.FirstOrDefaultForUsuariosAsync<Category>(userIds, c => c.Id == accountId, ct);
+            if (remote is not null)
+                remotes[accountId] = remote;
+        }
+
+        return FoldOntoChart(actuals, accounts, remotes);
+    }
+
+    /// <summary>
+    /// Moves a family peer's actual onto the viewer's category when the code or the name matches.
+    /// </summary>
+    internal static Dictionary<Guid, decimal> FoldOntoChart(
+        IReadOnlyDictionary<Guid, decimal> actuals,
+        IReadOnlyDictionary<Guid, CategoryResponse> accounts,
+        IReadOnlyDictionary<Guid, Category> remotes)
+    {
         var remapped = new Dictionary<Guid, decimal>();
         foreach (var (accountId, amount) in actuals)
         {
+            Guid target;
             if (accounts.ContainsKey(accountId))
             {
-                remapped[accountId] = remapped.GetValueOrDefault(accountId) + amount;
-                continue;
+                target = accountId;
+            }
+            else if (!remotes.TryGetValue(accountId, out var remote))
+            {
+                target = accountId;
+            }
+            else
+            {
+                var local = accounts.Values.FirstOrDefault(c =>
+                    (remote.Code is not null && c.Code == remote.Code) || c.Name == remote.Name);
+                target = local?.Id ?? accountId;
             }
 
-            var remote = await _repo.FirstOrDefaultForUsuariosAsync<Category>(userIds, c => c.Id == accountId, ct);
-            var local = remote is null
-                ? null
-                : accounts.Values.FirstOrDefault(c =>
-                    (remote.Code is not null && c.Code == remote.Code) || c.Name == remote.Name);
-            var target = local?.Id ?? accountId;
             remapped[target] = remapped.GetValueOrDefault(target) + amount;
         }
 

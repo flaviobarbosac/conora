@@ -2201,6 +2201,19 @@ namespace Conora.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("UsageEmailCatchUp")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTime?>("UsageEmailSentAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("UsageEmailStep")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
                     b.Property<long>("Version")
                         .HasColumnType("bigint");
 

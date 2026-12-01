@@ -114,9 +114,7 @@ public sealed partial class FamilyGroupService
             errors["municipio"] = ["Informe o município."];
         if (string.IsNullOrWhiteSpace(user.Uf))
             errors["uf"] = ["Informe a UF."];
-        if (!await _repo.AnyAsync<Account>(a => !a.IsArchived, ct))
-            errors["account"] = ["Cadastre ao menos uma conta bancária."];
-        // Credit card is optional on onboard (available later under Contas).
+        // Bank account and credit card are optional on onboard (available later under Contas).
         if (errors.Count > 0)
             throw new ValidationException(errors);
 
