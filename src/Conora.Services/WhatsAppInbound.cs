@@ -15,8 +15,11 @@ public static class WhatsAppInbound
 
     private static readonly string[] HelpWords =
     [
-        "o que você pode", "o que voce pode", "o que pode fazer", "o que faz",
-        "como funciona", "me ajuda", "preciso de ajuda", "ajuda", "comandos", "o que consigo"
+        "o que voce pode fazer por mim", "o que voce pode fazer pra mim", "o que voce pode fazer",
+        "o que voce pode", "o que pode fazer por mim", "o que pode fazer pra mim", "o que pode fazer",
+        "o que consegue fazer", "o que o conora faz", "o que o conora pode", "quais suas funcoes",
+        "quais funcoes", "o que faz", "como funciona", "me ajuda", "preciso de ajuda",
+        "ajuda", "comandos", "o que consigo", "menu",
     ];
 
     private static readonly string[] DebtWords =
@@ -129,6 +132,34 @@ public static class WhatsAppInbound
             return true;
         return HelpWords.Any(w => lowered.Contains(Fold(w), StringComparison.Ordinal));
     }
+
+    /// <summary>What the person can do with Conora on WhatsApp — plain language, with example phrases.</summary>
+    public static string HelpReply()
+        => """
+           Por aqui no WhatsApp eu posso:
+
+           1. Lançar gasto ou receita
+              Ex.: "gastei 45 no mercado" · manda áudio · manda foto do cupom
+              Eu confirmo valor, categoria e conta antes de gravar.
+
+           2. Consultar saldo das contas
+              Ex.: "saldo" · "quanto tenho"
+
+           3. Ver extrato resumido do mês
+              Ex.: "extrato" · "últimos lançamentos"
+
+           4. Listar dívidas em aberto
+              Ex.: "dívidas" · "o que está em aberto"
+
+           5. Ver o orçamento do mês ou de uma categoria
+              Ex.: "orçamento" · "quanto sobrou" · "quanto posso gastar de iFood"
+
+           6. Parear este número com o app
+              No Conora: Configurações → WhatsApp → Abrir WhatsApp
+
+           Digite ajuda quando quiser ver esta lista de novo.
+           No meio de um lançamento, diga cancelar para parar.
+           """;
 
     public static bool IsQueryIntent(string text)
     {

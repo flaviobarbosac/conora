@@ -17,19 +17,7 @@ public sealed partial class WhatsAppService
             _ => await AnswerBudgetRemainingAsync(text, ct)
         };
 
-    private static string BuildHelpReply()
-        => """
-           Eu posso te ajudar por aqui assim:
-           • Lançar despesa ou receita por texto, áudio ou foto de cupom
-           • Conversar com você até confirmar valor, categoria e conta — só gravo depois do seu sim
-           • Consultar o saldo das contas
-           • Mostrar um extrato resumido do mês
-           • Listar dívidas em aberto
-           • Ver o orçamento do mês (orçado x realizado, receita líquida, dívidas e quanto sobra) ou o limite de uma categoria (ex.: quanto posso gastar de iFood ainda)
-           • Parear este WhatsApp com o app (no Conora: Configurações → WhatsApp)
-
-           Manda no seu ritmo. Se quiser cancelar um lançamento no meio, diga cancelar.
-           """;
+    private static string BuildHelpReply() => WhatsAppInbound.HelpReply();
 
     private async Task<string> AnswerBalanceAsync(CancellationToken ct)
     {

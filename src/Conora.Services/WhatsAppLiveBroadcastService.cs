@@ -1,5 +1,7 @@
-using System.Text.RegularExpressions;
+using System.Globalization;
+using System.Text.Json;
 using Conora.Domain.Entities;
+using Conora.Domain.Enums;
 using Conora.Domain.Exceptions;
 using Conora.Domain.Ports;
 using Conora.Infrastructure.Persistence;
@@ -9,11 +11,14 @@ using Microsoft.EntityFrameworkCore;
 namespace Conora.Services;
 
 /// <summary>
-/// Sends the four approved live templates. Skips anyone without the WhatsApp notice switch or a paired number.
+/// Queues and sends the approved live WhatsApp templates.
+/// Skips anyone without the WhatsApp notice switch or a paired number.
 /// </summary>
 public sealed class WhatsAppLiveBroadcastService
 {
-    private static readonly Regex SuffixPattern = new("^[a-zA-Z0-9][a-zA-Z0-9/_-]*$", RegexOptions.CultureInvariant);
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private static readonly TimeZoneInfo Brazil = TimeZoneInfo.FindSystemTimeZoneById(
+        OperatingSystem.IsWindows() ? "E. South America Standard Time" : "America/Sao_Paulo");
 
     private readonly AppDbContext _db;
     private readonly IWhatsAppMessenger _whatsApp;
@@ -22,6 +27,129 @@ public sealed class WhatsAppLiveBroadcastService
     {
         _db = db;
         _whatsApp = whatsApp;
+    }
+
+    public async Task<LiveBroadcastJobResponse> ScheduleAsync(ScheduleLiveBroadcastRequest request, CancellationToken ct)
+    {
+        var templates = NormalizeTemplates(request.Templates);
+        var ids = (request.UserIds ?? []).Where(id => id != Guid.Empty).Distinct().ToList();
+        if (ids.Count == 0)
+            throw new ValidationException("userIds", "Escolha ao menos um tipo de usuário com pessoas na lista.");
+
+        var eventName = Clean(request.EventName);
+        var whenDate = Clean(request.Date);
+        var whenTime = Clean(request.Time);
+        var liveUrl = NormalizeLiveUrl(request.UrlSuffix);
+        foreach (var template in templates)
+            RequireFields(template, eventName, whenDate, whenTime);
+
+        var scheduledAtUtc = ParseScheduledLocal(request.ScheduledLocal);
+        if (scheduledAtUtc <= DateTime.UtcNow.AddMinutes(-1))
+            throw new ValidationException("scheduledLocal", "Informe data e hora futuras para o envio.");
+
+        var groups = (request.AccessGroups ?? [])
+            .Select(Clean)
+            .Where(value => value.Length > 0)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        var job = WhatsAppLiveBroadcastJob.Schedule(
+            JsonSerializer.Serialize(templates, JsonOptions),
+            JsonSerializer.Serialize(ids, JsonOptions),
+            JsonSerializer.Serialize(groups, JsonOptions),
+            eventName,
+            whenDate,
+            whenTime,
+            liveUrl,
+            scheduledAtUtc,
+            ids.Count);
+
+        _db.WhatsAppLiveBroadcastJobs.Add(job);
+        await _db.SaveChangesAsync(ct);
+        return ToResponse(job, templates, groups);
+    }
+
+    public async Task<IReadOnlyList<LiveBroadcastJobResponse>> ListAsync(CancellationToken ct)
+    {
+        var rows = await _db.WhatsAppLiveBroadcastJobs.AsNoTracking()
+            .Where(job => job.DeletedAt == null)
+            .OrderByDescending(job => job.ScheduledAtUtc)
+            .Take(50)
+            .ToListAsync(ct);
+        return rows.Select(job => ToResponse(
+            job,
+            ReadStringList(job.TemplatesJson),
+            ReadStringList(job.AccessGroupsJson))).ToList();
+    }
+
+    public async Task<LiveBroadcastJobResponse> CancelAsync(Guid id, CancellationToken ct)
+    {
+        var job = await _db.WhatsAppLiveBroadcastJobs
+            .FirstOrDefaultAsync(row => row.Id == id && row.DeletedAt == null, ct)
+            ?? throw new NotFoundException("Agendamento", id);
+        job.Cancel();
+        await _db.SaveChangesAsync(ct);
+        return ToResponse(job, ReadStringList(job.TemplatesJson), ReadStringList(job.AccessGroupsJson));
+    }
+
+    public async Task<int> ProcessDueAsync(CancellationToken ct)
+    {
+        if (!_whatsApp.IsConfigured)
+            return 0;
+
+        var now = DateTime.UtcNow;
+        var due = await _db.WhatsAppLiveBroadcastJobs
+            .Where(job =>
+                job.DeletedAt == null
+                && job.Status == WhatsAppLiveBroadcastStatus.Scheduled
+                && job.ScheduledAtUtc <= now)
+            .OrderBy(job => job.ScheduledAtUtc)
+            .Take(10)
+            .ToListAsync(ct);
+
+        var processed = 0;
+        foreach (var job in due)
+        {
+            job.MarkSending();
+            await _db.SaveChangesAsync(ct);
+
+            try
+            {
+                var templates = ReadStringList(job.TemplatesJson);
+                var ids = ReadGuidList(job.UserIdsJson);
+                var sent = 0;
+                var skipped = 0;
+                var failed = 0;
+                string? detail = null;
+                foreach (var template in templates)
+                {
+                    var result = await SendAsync(
+                        new LiveBroadcastRequest(
+                            template,
+                            ids,
+                            job.EventName,
+                            string.IsNullOrWhiteSpace(job.EventDate) ? null : job.EventDate,
+                            string.IsNullOrWhiteSpace(job.EventTime) ? null : job.EventTime,
+                            job.LiveUrl),
+                        ct);
+                    sent += result.Sent;
+                    skipped += result.Skipped;
+                    failed += result.Failed;
+                    detail ??= result.Detail;
+                }
+
+                job.MarkSent(sent, skipped, failed, detail);
+            }
+            catch (Exception ex)
+            {
+                job.MarkFailed(Clean(ex.Message));
+            }
+
+            await _db.SaveChangesAsync(ct);
+            processed++;
+        }
+
+        return processed;
     }
 
     public async Task<LiveBroadcastResult> SendAsync(LiveBroadcastRequest request, CancellationToken ct)
@@ -37,7 +165,7 @@ public sealed class WhatsAppLiveBroadcastService
         var eventName = Clean(request.EventName);
         var whenDate = Clean(request.Date);
         var whenTime = Clean(request.Time);
-        var suffix = NormalizeSuffix(request.UrlSuffix);
+        var liveUrl = NormalizeLiveUrl(request.UrlSuffix);
         RequireFields(template, eventName, whenDate, whenTime);
 
         var users = await _db.Users.IgnoreQueryFilters().AsNoTracking()
@@ -65,7 +193,7 @@ public sealed class WhatsAppLiveBroadcastService
             }
 
             var body = Body(template, FirstName(user.Name), eventName, whenDate, whenTime);
-            var result = await _whatsApp.SendTemplateAsync(phone, TemplateName(template), body, suffix, ct);
+            var result = await _whatsApp.SendTemplateAsync(phone, TemplateName(template), body, liveUrl, ct);
             if (result.Sent)
                 sent++;
             else
@@ -80,6 +208,90 @@ public sealed class WhatsAppLiveBroadcastService
             skipped += missing;
 
         return new LiveBroadcastResult(ids.Count, sent, skipped, failed, sent == 0 && failed > 0 ? detail : null);
+    }
+
+    private static IReadOnlyList<string> NormalizeTemplates(IReadOnlyList<string>? templates)
+    {
+        var list = (templates ?? [])
+            .Select(value => (value ?? "").Trim().ToLowerInvariant())
+            .Where(value => value.Length > 0)
+            .Distinct()
+            .ToList();
+        if (list.Count == 0)
+            throw new ValidationException("templates", "Escolha ao menos um tipo de mensagem.");
+        foreach (var template in list)
+        {
+            if (template is not ("convite" or "confirmacao" or "lembrete" or "agora"))
+                throw new ValidationException("templates", "Modelo inválido.");
+        }
+
+        return list;
+    }
+
+    private static DateTime ParseScheduledLocal(string? value)
+    {
+        var text = Clean(value);
+        if (!DateTime.TryParseExact(
+                text,
+                ["yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd'T'HH:mm:ss"],
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out var local))
+            throw new ValidationException("scheduledLocal", "Informe a data e a hora do envio.");
+
+        var unspecified = DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
+        return TimeZoneInfo.ConvertTimeToUtc(unspecified, Brazil);
+    }
+
+    private static LiveBroadcastJobResponse ToResponse(
+        WhatsAppLiveBroadcastJob job,
+        IReadOnlyList<string> templates,
+        IReadOnlyList<string> groups)
+    {
+        var local = TimeZoneInfo.ConvertTimeFromUtc(
+            DateTime.SpecifyKind(job.ScheduledAtUtc, DateTimeKind.Utc),
+            Brazil);
+        return new LiveBroadcastJobResponse(
+            job.Id,
+            templates,
+            groups,
+            job.EventName,
+            job.EventDate,
+            job.EventTime,
+            job.LiveUrl,
+            local.ToString("yyyy-MM-dd'T'HH:mm", CultureInfo.InvariantCulture),
+            job.ScheduledAtUtc,
+            job.Status.ToString(),
+            job.Targeted,
+            job.Sent,
+            job.Skipped,
+            job.Failed,
+            job.Detail,
+            job.CreatedAt);
+    }
+
+    private static List<string> ReadStringList(string json)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<List<string>>(json, JsonOptions) ?? [];
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    private static List<Guid> ReadGuidList(string json)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<List<Guid>>(json, JsonOptions) ?? [];
+        }
+        catch
+        {
+            return [];
+        }
     }
 
     private static void RequireFields(string template, string eventName, string whenDate, string whenTime)
@@ -127,15 +339,15 @@ public sealed class WhatsAppLiveBroadcastService
         return text.Length <= 200 ? text : text[..200];
     }
 
-    private static string NormalizeSuffix(string? value)
+    /// <summary>Full live URL as typed — no host prefix is stripped or added.</summary>
+    private static string NormalizeLiveUrl(string? value)
     {
-        var text = Clean(value).TrimStart('/');
-        const string prefix = "https://conora.com.br/";
-        if (text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            text = text[prefix.Length..];
-        text = text.TrimStart('/');
-        if (text.Length == 0 || !SuffixPattern.IsMatch(text))
-            throw new ValidationException("urlSuffix", "Informe o final do link, como live/organizacao-financeira.");
+        var text = (value ?? "").Replace('\r', ' ').Replace('\n', ' ').Trim();
+        if (text.Length > 500)
+            text = text[..500];
+        if (!Uri.TryCreate(text, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+            throw new ValidationException("urlSuffix", "Informe o link completo da live, como https://youtu.be/…");
         return text;
     }
 }

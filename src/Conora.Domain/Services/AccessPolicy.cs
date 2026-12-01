@@ -60,11 +60,12 @@ public static class AccessPolicy
         var trialEnds = trialEndsAt ?? start.AddDays(trialDays);
         var blockAt = trialEnds.AddDays(GraceDaysAfterTrial);
 
-        if (subscription is not null && subscription.IsWritable(now))
-            return new AccessState(AccessPhase.Subscribed, trialEnds, blockAt);
-
+        // Console concession tag wins over a plan so KPI / filters show "concessão".
         if (complimentaryIndefinite || (complimentaryUntil is DateTime until && now < until))
             return new AccessState(AccessPhase.Granted, complimentaryUntil ?? trialEnds, blockAt);
+
+        if (subscription is not null && subscription.IsWritable(now))
+            return new AccessState(AccessPhase.Subscribed, trialEnds, blockAt);
 
         if (subscription is not null)
             return new AccessState(AccessPhase.Expired, trialEnds, blockAt);

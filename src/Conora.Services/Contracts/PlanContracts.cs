@@ -87,6 +87,34 @@ public sealed record LiveBroadcastRequest(
 
 public sealed record LiveBroadcastResult(int Targeted, int Sent, int Skipped, int Failed, string? Detail);
 
+public sealed record ScheduleLiveBroadcastRequest(
+    IReadOnlyList<string> Templates,
+    IReadOnlyList<Guid> UserIds,
+    IReadOnlyList<string> AccessGroups,
+    string EventName,
+    string? Date,
+    string? Time,
+    string UrlSuffix,
+    string ScheduledLocal);
+
+public sealed record LiveBroadcastJobResponse(
+    Guid Id,
+    IReadOnlyList<string> Templates,
+    IReadOnlyList<string> AccessGroups,
+    string EventName,
+    string EventDate,
+    string EventTime,
+    string LiveUrl,
+    string ScheduledLocal,
+    DateTime ScheduledAtUtc,
+    string Status,
+    int Targeted,
+    int Sent,
+    int Skipped,
+    int Failed,
+    string? Detail,
+    DateTime CreatedAt);
+
 public sealed record SetUserPlanRequest(PlanKind Plan);
 
 public sealed record SetTrialEndRequest(DateOnly EndsOn);

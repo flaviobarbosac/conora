@@ -8,6 +8,19 @@ namespace Conora.UnitTests;
 public class WhatsAppInboundTests
 {
     [Fact]
+    public void Help_reply_lists_whatsapp_actions_with_examples()
+    {
+        var reply = WhatsAppInbound.HelpReply();
+        Assert.Contains("Lançar gasto ou receita", reply);
+        Assert.Contains("saldo", reply, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("extrato", reply, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("dívidas", reply, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("orçamento", reply, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("gastei 45 no mercado", reply);
+        Assert.Contains("cancelar", reply, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void Extract_detects_audio_media_from_cloud_api_payload()
     {
         const string body = """
@@ -40,6 +53,10 @@ public class WhatsAppInboundTests
 
     [Theory]
     [InlineData("Conor, o que você pode fazer pra mim?", WhatsAppInbound.QueryKind.Help)]
+    [InlineData("o que você pode fazer por mim?", WhatsAppInbound.QueryKind.Help)]
+    [InlineData("o que consegue fazer?", WhatsAppInbound.QueryKind.Help)]
+    [InlineData("o que o Conora faz no WhatsApp?", WhatsAppInbound.QueryKind.Help)]
+    [InlineData("quais suas funções?", WhatsAppInbound.QueryKind.Help)]
     [InlineData("ajuda", WhatsAppInbound.QueryKind.Help)]
     [InlineData("qual meu saldo", WhatsAppInbound.QueryKind.Balance)]
     [InlineData("extrato do mês", WhatsAppInbound.QueryKind.Statement)]
