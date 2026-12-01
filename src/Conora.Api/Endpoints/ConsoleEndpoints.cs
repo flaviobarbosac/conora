@@ -67,16 +67,39 @@ public static class ConsoleEndpoints
             return Results.Ok(result);
         }).WithTags("Console").RequireAuthorization();
 
-        app.MapPost("/console/whatsapp/live", async (
+        app.MapPost("/console/whatsapp/live/schedule", async (
             HttpContext http,
-            LiveBroadcastRequest request,
+            ScheduleLiveBroadcastRequest request,
             WhatsAppLiveBroadcastService service,
             CancellationToken ct) =>
         {
             if (!IsConsoleOperator(http))
                 return Forbidden();
 
-            return Results.Ok(await service.SendAsync(request, ct));
+            return Results.Ok(await service.ScheduleAsync(request, ct));
+        }).WithTags("Console").RequireAuthorization();
+
+        app.MapGet("/console/whatsapp/live/jobs", async (
+            HttpContext http,
+            WhatsAppLiveBroadcastService service,
+            CancellationToken ct) =>
+        {
+            if (!IsConsoleOperator(http))
+                return Forbidden();
+
+            return Results.Ok(await service.ListAsync(ct));
+        }).WithTags("Console").RequireAuthorization();
+
+        app.MapPost("/console/whatsapp/live/jobs/{id:guid}/cancel", async (
+            Guid id,
+            HttpContext http,
+            WhatsAppLiveBroadcastService service,
+            CancellationToken ct) =>
+        {
+            if (!IsConsoleOperator(http))
+                return Forbidden();
+
+            return Results.Ok(await service.CancelAsync(id, ct));
         }).WithTags("Console").RequireAuthorization();
 
         app.MapGet("/console/users/registered", async (

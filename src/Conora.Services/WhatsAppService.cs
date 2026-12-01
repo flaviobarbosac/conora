@@ -329,23 +329,23 @@ public sealed partial class WhatsAppService
 
         _tenant.Set(link.UsuarioId);
 
+        var trimmed = text.Trim();
+        if (WhatsAppInbound.IsHelp(trimmed))
+            return new WhatsAppReply(phone, BuildHelpReply());
+
         var activeReceipt = await _receipts.FindActiveWhatsAppAsync(phone, ct);
         if (activeReceipt is not null)
         {
-            var receiptReply = await HandleReceiptReplyAsync(activeReceipt, text.Trim(), ct);
+            var receiptReply = await HandleReceiptReplyAsync(activeReceipt, trimmed, ct);
             if (receiptReply is not null)
                 return receiptReply;
         }
 
-        var trimmed = text.Trim();
         if (IsCancel(trimmed))
         {
             await DiscardSessionAsync(phone, ct);
             return new WhatsAppReply(phone, "Tudo bem, cancelei essa conversa. Quando quiser lançar de novo, é só mandar.");
         }
-
-        if (WhatsAppInbound.IsHelp(trimmed))
-            return new WhatsAppReply(phone, BuildHelpReply());
 
         if (WhatsAppInbound.IsQueryIntent(trimmed))
             return new WhatsAppReply(phone, await AnswerQueryAsync(trimmed, ct));

@@ -86,6 +86,17 @@ public class PlanAccessTests
     }
 
     [Fact]
+    public void Console_concession_tag_wins_over_an_active_plan()
+    {
+        var now = Created.AddDays(200);
+        var active = WorkspaceSubscription.Activate(PlanKind.IndividualMonthly, now.AddDays(-5));
+        var state = AccessPolicy.Evaluate(
+            Created, active, now, isTrainingStudent: false, complimentaryIndefinite: true);
+        Assert.Equal(AccessPhase.Granted, state.Phase);
+        Assert.True(state.IsWritable);
+    }
+
+    [Fact]
     public void Free_tier_allows_starter_categories_including_salary()
     {
         Assert.True(FreeTierLimits.AllowsCategoryCode("ESS_RENT"));

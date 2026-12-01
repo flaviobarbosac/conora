@@ -108,13 +108,16 @@ public sealed class ConsoleAccessAdminService
             subscription.Grant(plan, now);
         }
 
+        // Manual plan change from the console always tags the account as a concession.
+        user.SetComplimentaryAccess(indefinite: true, untilUtc: null);
+
         AuditRecorder.Record(
             _audits,
             _correlation,
             "WorkspaceSubscription",
             subscription.Id,
             "PlanGrantedByConsole",
-            new { plan, subscription.ExpiresAt });
+            new { plan, subscription.ExpiresAt, concession: true });
         await _uow.SaveChangesAsync(ct);
         return await RespondOneAsync(user, ct);
     }
