@@ -117,7 +117,7 @@ public sealed class ConsoleAccessAdminService
             "WorkspaceSubscription",
             subscription.Id,
             "PlanGrantedByConsole",
-            new { plan, subscription.ExpiresAt, concession: true });
+            new { plan, subscription.ExpiresAt, concession = true });
         await _uow.SaveChangesAsync(ct);
         return await RespondOneAsync(user, ct);
     }
