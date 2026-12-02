@@ -120,7 +120,10 @@ public sealed record ProfileResponse(
     string? Uf = null,
     bool WhatsAppNoticesEnabled = false,
     bool WelcomeVideoSeen = false,
-    bool VoiceEnabled = false);
+    bool VoiceEnabled = false,
+    string? AcquisitionChannel = null);
+
+public sealed record CaptureAcquisitionRequest(string? Referrer);
 
 public sealed record ProfilePhotoContent(byte[] Content, string ContentType, string ContentHash);
 

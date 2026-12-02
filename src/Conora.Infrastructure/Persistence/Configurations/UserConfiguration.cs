@@ -34,6 +34,11 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.IsTrainingStudent).IsRequired().HasDefaultValue(false);
         builder.Property(u => u.TrialEndsAtUtc);
         builder.Property(u => u.TrialEndingNoticeForUtc);
+        builder.Property(u => u.AcquisitionChannel).HasMaxLength(32);
+        builder.Property(u => u.AcquisitionDetail).HasMaxLength(500);
+        builder.Property(u => u.AcquisitionCapturedAtUtc);
+        builder.Property(u => u.BudgetNudgeDay1SentAtUtc);
+        builder.Property(u => u.BudgetNudgeDay3SentAtUtc);
         builder.Property(u => u.ComplimentaryAccessIndefinite).IsRequired().HasDefaultValue(false);
         builder.Property(u => u.ComplimentaryAccessUntilUtc);
         builder.Property(u => u.ThemeId).IsRequired().HasMaxLength(40);

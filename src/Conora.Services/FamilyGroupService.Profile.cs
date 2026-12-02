@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using Conora.Domain.Catalog;
 using Conora.Domain.Entities;
 using Conora.Domain.Exceptions;
+using Conora.Domain.Services;
 using Conora.Services.Contracts;
 
 namespace Conora.Services;
@@ -27,6 +28,17 @@ public sealed partial class FamilyGroupService
     public async Task<ProfileResponse> GetProfileAsync(CancellationToken ct)
     {
         var user = await RequireUserAsync(ct);
+        return ToProfile(user);
+    }
+
+    /// <summary>Stores acquisition once (Play Install Referrer / UTM). Idempotent.</summary>
+    public async Task<ProfileResponse> CaptureAcquisitionAsync(CaptureAcquisitionRequest request, CancellationToken ct)
+    {
+        var user = await RequireUserAsync(ct, track: true);
+        var detail = AcquisitionClassifier.TruncateDetail(request.Referrer);
+        var channel = AcquisitionClassifier.Classify(detail);
+        if (user.TrySetAcquisition(channel, detail.Length == 0 ? null : detail, DateTime.UtcNow))
+            await _uow.SaveChangesAsync(ct);
         return ToProfile(user);
     }
 

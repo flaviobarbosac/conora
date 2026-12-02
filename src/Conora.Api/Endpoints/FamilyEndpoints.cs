@@ -31,6 +31,9 @@ public static class FamilyEndpoints
         group.MapPost("/onboarding/welcome-video/seen", async (FamilyGroupService service, CancellationToken ct) =>
             Results.Ok(await service.MarkWelcomeVideoSeenAsync(ct)));
 
+        group.MapPost("/acquisition", async (CaptureAcquisitionRequest request, FamilyGroupService service, CancellationToken ct) =>
+            Results.Ok(await service.CaptureAcquisitionAsync(request, ct)));
+
         group.MapPost("/profile/contract-acknowledgment", async (FamilyGroupService service, CancellationToken ct) =>
             Results.Ok(await service.AcknowledgeContractAsync(ct)));
 

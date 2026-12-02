@@ -44,6 +44,21 @@ public class User : ModelBase
     /// <summary>Tasting end already covered by the 24-hour notice. A later end can be notified again.</summary>
     public DateTime? TrialEndingNoticeForUtc { get; private set; }
 
+    /// <summary>Stable acquisition channel: meta, google, youtube, organic, unknown.</summary>
+    public string? AcquisitionChannel { get; private set; }
+
+    /// <summary>Raw install referrer / UTM (truncated). Set once.</summary>
+    public string? AcquisitionDetail { get; private set; }
+
+    /// <summary>When acquisition was first captured.</summary>
+    public DateTime? AcquisitionCapturedAtUtc { get; private set; }
+
+    /// <summary>Day-1 “monte o orçamento” nudge already sent.</summary>
+    public DateTime? BudgetNudgeDay1SentAtUtc { get; private set; }
+
+    /// <summary>Day-3 “monte o orçamento” nudge already sent.</summary>
+    public DateTime? BudgetNudgeDay3SentAtUtc { get; private set; }
+
     /// <summary>Console grant with no end date. Duo and Família invites stay out.</summary>
     public bool ComplimentaryAccessIndefinite { get; private set; }
 
@@ -291,6 +306,26 @@ public class User : ModelBase
     public void SetTrialEndsAt(DateTime endsAtUtc) => TrialEndsAtUtc = endsAtUtc;
 
     public void MarkTrialEndingNotice(DateTime trialEndsAtUtc) => TrialEndingNoticeForUtc = trialEndsAtUtc;
+
+    /// <summary>First capture wins. Empty raw counts as organic.</summary>
+    public bool TrySetAcquisition(string channel, string? detail, DateTime utc)
+    {
+        if (AcquisitionCapturedAtUtc is not null)
+            return false;
+        var cleanChannel = (channel ?? string.Empty).Trim().ToLowerInvariant();
+        if (cleanChannel.Length is 0 or > 32)
+            cleanChannel = "unknown";
+        AcquisitionChannel = cleanChannel;
+        AcquisitionDetail = string.IsNullOrWhiteSpace(detail) ? null : detail.Trim();
+        if (AcquisitionDetail is { Length: > 500 })
+            AcquisitionDetail = AcquisitionDetail[..500];
+        AcquisitionCapturedAtUtc = utc;
+        return true;
+    }
+
+    public void MarkBudgetNudgeDay1(DateTime utc) => BudgetNudgeDay1SentAtUtc = utc;
+
+    public void MarkBudgetNudgeDay3(DateTime utc) => BudgetNudgeDay3SentAtUtc = utc;
 
     public void MarkUsageEmailSent(DateTime utc)
     {
