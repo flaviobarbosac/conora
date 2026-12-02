@@ -46,3 +46,8 @@ _to_delete/
 # Local secrets (FCM service account, etc.)
 secrets/
 
+
+__pycache__/
+*.pyc
+temp-query/
+
