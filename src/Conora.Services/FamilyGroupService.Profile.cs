@@ -71,7 +71,8 @@ public sealed partial class FamilyGroupService
             request.BudgetAlertPercent,
             request.PhotoEvolutionEnabled,
             request.HomeJourneyTimelineEnabled,
-            request.WhatsAppNoticesEnabled);
+            request.WhatsAppNoticesEnabled,
+            request.VoiceEnabled);
         await _uow.SaveChangesAsync(ct);
 
         if (request.EmailsEnabled)

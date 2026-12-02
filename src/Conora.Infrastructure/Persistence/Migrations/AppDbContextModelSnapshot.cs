@@ -2227,6 +2227,11 @@ namespace Conora.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(true);
 
+                    b.Property<bool>("VoiceEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<bool>("WhatsAppNoticesEnabled")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")

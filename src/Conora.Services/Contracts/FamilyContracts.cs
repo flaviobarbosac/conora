@@ -79,7 +79,8 @@ public sealed record UpdatePreferencesRequest(
     int BudgetAlertPercent = 70,
     bool PhotoEvolutionEnabled = true,
     bool HomeJourneyTimelineEnabled = true,
-    bool WhatsAppNoticesEnabled = false);
+    bool WhatsAppNoticesEnabled = false,
+    bool VoiceEnabled = false);
 
 public sealed record JornadaDiagnosticoResponse(
     bool? RendaFixa,
@@ -118,7 +119,8 @@ public sealed record ProfileResponse(
     string? Municipio = null,
     string? Uf = null,
     bool WhatsAppNoticesEnabled = false,
-    bool WelcomeVideoSeen = false);
+    bool WelcomeVideoSeen = false,
+    bool VoiceEnabled = false);
 
 public sealed record ProfilePhotoContent(byte[] Content, string ContentType, string ContentHash);
 

@@ -295,7 +295,8 @@ public sealed partial class FamilyGroupService
             user.Municipio,
             user.Uf,
             user.WhatsAppNoticesEnabled,
-            user.WelcomeVideoSeen);
+            user.WelcomeVideoSeen,
+            user.VoiceEnabled);
 
     private static FamilyInviteResponse ToInvite(FamilyInvite i)
         => new(i.Id, i.Email, i.ExpiresAt, i.AcceptedAt, i.CancelledAt, i.IsOpen);

@@ -14,13 +14,23 @@ public static partial class VoiceCommandClassifier
     public const string Ask = "ask";
     public const string CreateEntry = "create-entry";
     public const string CreateBudget = "create-budget";
+    public const string CloseMonth = "close-month";
+    public const string RepeatEntry = "repeat-entry";
+    public const string UndoEntry = "undo-entry";
+    public const string InviteFamily = "invite-family";
+    public const string ExitApp = "exit-app";
+
+    public const string ExitReply = "Encerrando.";
+    public const string OffTopicReply = "Só posso ajudar com a sua conta no Conora.";
 
     public sealed record Result(
         string Intent,
         string? Route,
         string? Action,
         Entry? Entry,
-        string Reply);
+        string Reply,
+        string? Email = null,
+        string? CompetenceYm = null);
 
     public sealed record Entry(
         string Type,
@@ -61,10 +71,26 @@ public static partial class VoiceCommandClassifier
         if (text.Length == 0)
             return new Result(Ask, null, null, null, "Não ouvi nada. Fale de novo.");
 
+        if (AsksToExit(text))
+            return new Result(Action, null, ExitApp, null, ExitReply);
+
+        // "Como faço / como convido ..." is a question for the help center, never a command.
+        if (LooksLikeHowTo(text))
+            return new Result(Ask, null, null, null, string.Empty);
+
         var opens = OpensScreen(text);
         var acts = AsksToPost(text);
         var amount = ReadAmount(text);
         var screen = MatchScreen(text);
+
+        if (!opens && AsksToCloseMonth(text))
+            return new Result(Action, null, CloseMonth, null, "Vou fechar o mês.", null, ReadCompetence(text, LocalNow()));
+        if (AsksToRepeat(text))
+            return new Result(Action, null, RepeatEntry, null, "Vou repetir o último lançamento.");
+        if (AsksToUndo(text))
+            return new Result(Action, null, UndoEntry, null, "Vou desfazer o último lançamento.");
+        if (AsksToInvite(text))
+            return new Result(Action, null, InviteFamily, null, "Vou preparar o convite.", ReadEmail(raw));
 
         if (opens && screen is not null && !acts)
             return new Result(Navigate, screen, null, null, $"Abrindo {Label(screen)}.");
@@ -99,10 +125,110 @@ public static partial class VoiceCommandClassifier
         return new Result(Ask, null, null, null, string.Empty);
     }
 
-    public const string ScopeReply = "Posso abrir uma tela, lançar uma despesa ou uma receita, ou registrar um orçamento.";
+    public const string ScopeReply = "Posso abrir telas, lançar, ver seus números e explicar como fazer no Conora.";
 
-    public const string HelpReply =
-        "Posso abrir uma tela, lançar uma despesa ou uma receita, registrar um orçamento e dizer para onde a sua receita está indo, neste mês ou nos últimos meses, inclusive em essencial, social, descontos ou projetos.";
+    public const string HelpReply = "Posso abrir telas, lançar, ver seus números e explicar como fazer no Conora.";
+
+    public static bool IsExit(string? transcript) => AsksToExit(IanSubjectMatcher.Normalize(transcript));
+
+    /// <summary>"Como faço / como convido / como fecho / como lanço" style questions.</summary>
+    public static bool LooksLikeHowTo(string? transcript)
+    {
+        var text = IanSubjectMatcher.Normalize(transcript);
+        if (text.Length == 0)
+            return false;
+        // Account status / small talk, never a how-to ("como está meu mês", "como vai", "como você").
+        if (text.Contains("como esta") || text.Contains("como estamos") || text.Contains("como vai")
+            || text.Contains("como voce") || text.Contains("como vamos"))
+            return false;
+
+        return text.Contains("como faco")
+            || text.Contains("como convido")
+            || text.Contains("como fecho")
+            || text.Contains("como lanco")
+            || text.Contains("como cadastro")
+            || text.Contains("como crio")
+            || text.Contains("como funciona")
+            || text.Contains("como se faz")
+            || text.Contains("como eu faco")
+            || text.Contains("como posso")
+            || text.Contains("onde marco")
+            || text.Contains("onde marcar")
+            || text.Contains("onde fica")
+            || text.Contains("o que e divida")
+            || HowToVerbRegex().IsMatch(text);
+    }
+
+    [GeneratedRegex(@"\bcomo\s+(?:eu\s+|a\s+gente\s+)?(?:marco|marcar|abro|abrir|fecho|fechar|lanco|lancar|cadastro|cadastrar|crio|criar|convido|convidar|quito|quitar|ligo|ligar|uso|usar)\b", RegexOptions.CultureInvariant)]
+    private static partial Regex HowToVerbRegex();
+
+    /// <summary>First e-mail in the spoken text, including "fulano arroba gmail ponto com". Null when none.</summary>
+    public static string? ReadEmail(string? transcript)
+    {
+        var raw = transcript?.Trim() ?? string.Empty;
+        var direct = EmailRegex().Match(raw);
+        if (direct.Success)
+            return direct.Value.ToLowerInvariant();
+
+        var spoken = SpokenEmailRegex().Match(IanSubjectMatcher.Normalize(raw));
+        if (!spoken.Success)
+            return null;
+        var domain = Regex.Replace(spoken.Groups[2].Value, @"\s+ponto\s+", ".");
+        var candidate = $"{spoken.Groups[1].Value}@{domain}";
+        return EmailRegex().IsMatch(candidate) ? candidate : null;
+    }
+
+    private static readonly string[] MonthNames =
+        ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+
+    /// <summary>Competence (yyyy-MM) said in the text: "mês passado", "2026-10", "mês de outubro". Null when none.</summary>
+    public static string? ReadCompetence(string? transcript, DateTime now)
+    {
+        var text = IanSubjectMatcher.Normalize(transcript);
+        if (text.Length == 0)
+            return null;
+
+        var iso = CompetenceRegex().Match(text);
+        if (iso.Success)
+            return $"{iso.Groups[1].Value}-{iso.Groups[2].Value}";
+
+        if (text.Contains("mes passado") || text.Contains("mes anterior"))
+            return now.AddDays(1 - now.Day).AddMonths(-1).ToString("yyyy-MM", CultureInfo.InvariantCulture);
+
+        for (var i = 0; i < MonthNames.Length; i++)
+        {
+            if (!HasWord(text, MonthNames[i]) && !text.Contains("de " + MonthNames[i]))
+                continue;
+            var year = now.Year;
+            var yearMatch = YearRegex().Match(text);
+            if (yearMatch.Success)
+                year = int.Parse(yearMatch.Value, CultureInfo.InvariantCulture);
+            return $"{year:0000}-{i + 1:00}";
+        }
+
+        return null;
+    }
+
+    private static DateTime LocalNow() => DateTime.UtcNow.AddHours(-3);
+
+    private static bool AsksToExit(string text)
+        => text.Contains("feche o sistema") || text.Contains("fecha o sistema") || text.Contains("fechar o sistema")
+           || text.Contains("feche o conora") || text.Contains("fecha o conora") || text.Contains("fechar o conora")
+           || text.Contains("sair do conora");
+
+    private static bool AsksToCloseMonth(string text)
+        => (text.Contains("feche o mes") || text.Contains("fechar o mes") || text.Contains("fecha o mes") || text.Contains("fechar mes"))
+           && !text.Contains("sistema") && !text.Contains("conora");
+
+    private static bool AsksToRepeat(string text)
+        => text.Contains("repete o ultimo") || text.Contains("repete o lancamento")
+           || text.Contains("lanca de novo") || text.Contains("de novo o mesmo");
+
+    private static bool AsksToUndo(string text)
+        => text.Contains("desfaz o ultimo") || text.Contains("desfaz o lancamento") || text.Contains("apaga o ultimo");
+
+    private static bool AsksToInvite(string text)
+        => text.Contains("convid") && !LooksLikeHowTo(text);
 
     public static bool LooksLikeOpen(string? transcript)
     {
@@ -157,8 +283,7 @@ public static partial class VoiceCommandClassifier
             || text.Contains("o que voce sabe")
             || text.Contains("como voce pode")
             || text.Contains("como pode ajudar")
-            || text.Contains("suas funcoes")
-            || text.Contains("que voce faz");
+            || text.Contains("suas funcoes")            || text.Contains("que voce faz");
     }
 
     public const string ReportPausedReply = ScopeReply;
@@ -316,6 +441,18 @@ public static partial class VoiceCommandClassifier
         rest = rest.Trim(' ', ',', '.');
         return rest.Length == 0 ? null : rest;
     }
+
+    [GeneratedRegex(@"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+", RegexOptions.CultureInvariant)]
+    private static partial Regex EmailRegex();
+
+    [GeneratedRegex(@"([a-z0-9._\-]+)\s+arroba\s+([a-z0-9\-]+(?:\s+ponto\s+[a-z0-9\-]+)+)", RegexOptions.CultureInvariant)]
+    private static partial Regex SpokenEmailRegex();
+
+    [GeneratedRegex(@"\b(20\d{2})-(0[1-9]|1[0-2])\b", RegexOptions.CultureInvariant)]
+    private static partial Regex CompetenceRegex();
+
+    [GeneratedRegex(@"\b20\d{2}\b", RegexOptions.CultureInvariant)]
+    private static partial Regex YearRegex();
 
     [GeneratedRegex(@"(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(?:reais|real)?", RegexOptions.CultureInvariant)]
     private static partial Regex AmountRegex();
