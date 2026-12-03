@@ -11,6 +11,8 @@ namespace Conora.Services;
 /// <summary>
 /// Celebrates newly granted milestones: one push + one e-mail per person, covering every pending milestone.
 /// WhatsApp is not used (proactive messages go push/e-mail only).
+/// Delivery is at-most-once: the notice is marked and saved before sending, so a crash never repeats it
+/// and a provider outage loses it (logged) instead of retrying.
 /// </summary>
 public sealed class MilestoneNoticeService
 {
@@ -76,9 +78,11 @@ public sealed class MilestoneNoticeService
                 continue;
             }
 
-            await TryEmailAsync(user.Email, user.Name, user.EmailsEnabled, highest, milestones.Count, link, ct);
-            await TryPushAsync(user.Id, highest, milestones.Count, ct);
             milestones.ForEach(milestone => milestone.MarkNotified(now));
+            await _db.SaveChangesAsync(ct);
+
+            await TryEmailAsync(user.Id, user.Email, user.Name, user.EmailsEnabled, highest, milestones.Count, link, ct);
+            await TryPushAsync(user.Id, highest, milestones.Count, ct);
             told++;
         }
 
@@ -87,6 +91,7 @@ public sealed class MilestoneNoticeService
     }
 
     private async Task TryEmailAsync(
+        Guid userId,
         string email,
         string name,
         bool enabled,
@@ -95,7 +100,7 @@ public sealed class MilestoneNoticeService
         string link,
         CancellationToken ct)
     {
-        if (!enabled)
+        if (!enabled || string.IsNullOrWhiteSpace(email))
             return;
         try
         {
@@ -104,7 +109,7 @@ public sealed class MilestoneNoticeService
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogWarning(ex, "Milestone e-mail failed for {Email}.", email);
+            _logger.LogWarning(ex, "Milestone e-mail failed for {UserId}.", userId);
         }
     }
 

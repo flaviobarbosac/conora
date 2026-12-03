@@ -271,7 +271,7 @@ public static class ConoraEmailCatalog
             {
                 Preheader = $"{highest.Title}. Veja a sua conquista no Conora.",
                 Subtitle = "Vivendo bem o presente, planejando um futuro melhor.",
-                ActionLabel = "Ver a minha conquista",
+                ActionLabel = "Ver a sua conquista",
                 ActionUrl = milestonesUrl,
             });
     }
