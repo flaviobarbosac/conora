@@ -26,6 +26,7 @@ public static class DependencyInjection
         services.AddScoped<HotmartCourseService>();
         services.AddScoped<TrialEndingNoticeService>();
         services.AddScoped<TrialBudgetNudgeService>();
+        services.AddScoped<MilestoneNoticeService>();
         services.AddScoped<UsageEmailService>();
         services.AddScoped<EmailPreviewService>();
         services.AddScoped<IStoreSubscriptionBilling, StoreSubscriptionBilling>();

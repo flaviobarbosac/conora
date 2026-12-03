@@ -2401,6 +2401,9 @@ namespace Conora.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<DateTime?>("NotifiedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<int>("Points")
                         .HasColumnType("integer");
 

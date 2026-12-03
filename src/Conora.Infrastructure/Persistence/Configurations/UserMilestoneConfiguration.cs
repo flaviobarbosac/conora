@@ -15,6 +15,7 @@ public class UserMilestoneConfiguration : IEntityTypeConfiguration<UserMilestone
         builder.Property(e => e.Age).IsRequired();
         builder.Property(e => e.Points).IsRequired();
         builder.Property(e => e.GrantedAt).IsRequired();
+        builder.Property(e => e.NotifiedAtUtc);
         builder.HasIndex(e => new { e.UsuarioId, e.Key })
             .IsUnique()
             .HasFilter("\"DeletedAt\" IS NULL")

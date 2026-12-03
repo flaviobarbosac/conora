@@ -11,7 +11,7 @@ public class UsageEmailTests
     {
         var emails = ConoraEmailCatalog.Previews("https://conora.com.br");
 
-        Assert.Equal(16, emails.Count);
+        Assert.Equal(19, emails.Count);
         Assert.Equal(6, emails.Count(email => email.Key.StartsWith("uso-")));
         Assert.Contains(emails, email => email.Subject == "Bem-vindo ao Conora");
         Assert.Contains(emails, email => email.Subject == "Exclusão de dados");
