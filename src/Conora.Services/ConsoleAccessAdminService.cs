@@ -240,5 +240,6 @@ public sealed class ConsoleAccessAdminService
             user.Phone,
             user.Municipio,
             user.Uf,
-            accessGroup);
+            accessGroup,
+            user.AcquisitionChannel);
 }

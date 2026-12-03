@@ -11,11 +11,23 @@ using Conora.Services.Contracts;
 namespace Conora.Services;
 
 /// <summary>Turns a transcript into a command the app can run. Does not navigate or persist entries.</summary>
-public sealed class VoiceCommandService
+public sealed partial class VoiceCommandService
 {
     private const int MaxLength = 1000;
 
-    private const string SystemInstruction =
+    /// <summary>Companion name for the request voice: clara → Clara, anything else → Ian.</summary>
+    private static string CompanionName(string? voice)
+        => string.Equals(voice?.Trim(), "clara", StringComparison.OrdinalIgnoreCase) ? "Clara" : "Ian";
+
+    private static string SystemInstructionFor(string? voice) => SystemInstructionHead + Companion(CompanionName(voice)) + SystemInstructionTail;
+
+    private static string Companion(string name) =>
+        $"ask: conversa. Você é {name}. Fale pelo primeiro nome de quem está logado, de um jeito natural, como pessoa. " +
+        $"{name} só fala dos dados do Conora desta conta logada. Nunca pergunte de volta sobre outras pessoas, dicas de investimento, clima ou assuntos fora do app. " +
+        "Se o assunto for outro, diga só que ajuda apenas com esta conta do Conora e pare, sem pergunta. " +
+        "Prefira respostas faladas curtas. ";
+
+    private const string SystemInstructionHead =
         "Você classifica um comando de voz do app Conora. Responda só JSON. " +
         "intent é navigate, action ou ask. " +
         "navigate: o usuário quer abrir ou mudar de tela, inclusive 'ir pra', 'ir para', 'mover pra tela' e 'vai pra'. route é um destes caminhos: " +
@@ -28,16 +40,24 @@ public sealed class VoiceCommandService
         "Preencha todo campo que a frase trouxe, de uma vez. Não peça campo a campo. " +
         "Se a frase já tiver tipo, valor, data, descrição, categoria e conta, deixe todos preenchidos. " +
         "Preencha só o que foi dito. 'a pagar' é Expense. 'a receber' é Income. 'conta pessoal' é categoryName Pessoal. " +
-        "ask: conversa. Você é o Ian. Fale pelo primeiro nome de quem está logado, de um jeito natural, como pessoa. " +
+        "action close-month: fechar o mês de trabalho (competenceYm yyyy-MM só se a pessoa disse o mês, senão null). " +
+        "action repeat-entry: repetir o último lançamento. action undo-entry: desfazer o último lançamento. " +
+        "action invite-family: convidar alguém para o grupo familiar (email se foi dito, senão null). " +
+        "action exit-app: fechar ou sair do Conora ('feche o sistema', 'fecha o conora'); isso NÃO é fechar o mês. " +
+        "Nessas actions entry fica null. ";
+
+    private const string SystemInstructionTail =
         "Se a pessoa cumprimentar, se apresentar ou perguntar quem você é e o que você pode fazer, responda no diálogo, sem frase pronta. " +
         "Se ela disser outro nome, reconheça, e continue tratando pelo primeiro nome da conta. " +
-        "O que você faz de fato: abrir uma tela do Conora, lançar despesa ou receita, registrar orçamento e comentar a receita só com números que já foram informados. " +
-        "Não invente valor, saldo, categoria nem dado que não veio. Se não souber, diga e pergunte. " +
+        "O que você faz de fato: abrir uma tela do Conora, lançar despesa ou receita, registrar orçamento, fechar o mês, repetir ou desfazer o último lançamento, convidar para o grupo familiar, ler números da conta e explicar como fazer no app. " +
+        "Não invente valor, saldo, categoria nem dado que não veio. Se não souber, diga que não tem esse dado, sem fazer pergunta de volta. " +
         "reply de ask é a fala curta para áudio, com o primeiro nome. " +
         "Se for action, reply só resume o que foi entendido, sem pedir confirmação e sem perguntar campo que já veio na frase. " +
         "Nunca diga que já gravou ou que já abriu a tela. " +
         "Se a mensagem trouxer uma conversa anterior, continue essa mesma conversa. Use o que já foi dito e não recomece do zero. " +
-        "Formato: {\"intent\":\"navigate|action|ask\",\"route\":null,\"action\":\"create-entry|create-budget|null\",\"entry\":null,\"reply\":\"...\"}.";
+        "Pergunta de como fazer algo no Conora: intent ask e reply vazio, o servidor responde com a ajuda do app. " +
+        "Pergunta de saldo, renda, despesa, resultado, orçamento, patrimônio ou projetos: intent ask e reply vazio, o servidor lê os números da conta. " +
+        "Formato: {\"intent\":\"navigate|action|ask\",\"route\":null,\"action\":\"create-entry|create-budget|close-month|repeat-entry|undo-entry|invite-family|exit-app|null\",\"entry\":null,\"email\":null,\"competenceYm\":null,\"reply\":\"...\"}.";
 
     private readonly IGeminiClient _gemini;
     private readonly IFinanceRepository _repo;
@@ -47,6 +67,11 @@ public sealed class VoiceCommandService
     private readonly IUnitOfWork _uow;
     private readonly ICorrelationContext _correlation;
     private readonly BudgetService _budget;
+    private readonly HelpService _help;
+    private readonly DashboardService _dashboard;
+    private readonly PatrimonyService _patrimony;
+    private readonly LifeProjectService _projects;
+    private readonly MonthService _months;
 
     public VoiceCommandService(
         IGeminiClient gemini,
@@ -56,8 +81,18 @@ public sealed class VoiceCommandService
         IAuditEventRepository audits,
         IUnitOfWork uow,
         ICorrelationContext correlation,
-        BudgetService budget)
+        BudgetService budget,
+        HelpService help,
+        DashboardService dashboard,
+        PatrimonyService patrimony,
+        LifeProjectService projects,
+        MonthService months)
     {
+        _help = help;
+        _dashboard = dashboard;
+        _patrimony = patrimony;
+        _projects = projects;
+        _months = months;
         _gemini = gemini;
         _repo = repo;
         _users = users;
@@ -240,27 +275,53 @@ public sealed class VoiceCommandService
             throw new ValidationException("transcript", $"O comando deve ter no máximo {MaxLength} caracteres.");
 
         var local = VoiceCommandClassifier.Classify(transcript);
+        if (local.Action == VoiceCommandClassifier.ExitApp)
+            return ExitResponse();
+
         var speaker = await SpeakerAsync(ct);
-        if (!_gemini.IsConfigured)
-            return await WithSpokenAnswerAsync(local, transcript, request.CompetenceYm, speaker, ct);
+        var voice = request.Voice;
+        if (!_gemini.IsConfigured || IsDeterministic(local, transcript))
+            return await WithSpokenAnswerAsync(local, transcript, request.CompetenceYm, speaker, voice, ct);
         if (await OverHourlyLimitAsync(ct))
             return ToResponse(local with { Reply = Address(speaker, GeminiQuota.HourlyLimitMessage) });
 
-        var raw = await _gemini.GenerateJsonAsync(SystemInstruction, PromptFor(request, transcript, speaker), ct);
+        var raw = await _gemini.GenerateJsonAsync(SystemInstructionFor(voice), PromptFor(request, transcript, speaker), ct);
         AuditRecorder.Record(_audits, _correlation, "Gemini", Guid.NewGuid(), "GeminiUsed", new { Length = transcript.Length, Kind = "voice", Ok = raw is not null });
         await _uow.SaveChangesAsync(ct);
 
         var parsed = raw is null ? null : TryParse(raw);
+        if (parsed?.Action == VoiceCommandClassifier.ExitApp)
+            return ExitResponse();
         var chosen = parsed ?? local;
         if (local.Intent == VoiceCommandClassifier.Navigate && chosen.Intent != VoiceCommandClassifier.Navigate)
             chosen = local;
         if (IanInsight.LooksLike(transcript) && local.Intent is not (VoiceCommandClassifier.Navigate or VoiceCommandClassifier.Action))
             chosen = new VoiceCommandClassifier.Result(VoiceCommandClassifier.Ask, null, null, null, "");
-        else if (VoiceCommandClassifier.LooksLikeReport(transcript))
+        else if (VoiceCommandClassifier.LooksLikeReport(transcript) && !IsAccountQuestion(transcript))
             chosen = new VoiceCommandClassifier.Result(
                 VoiceCommandClassifier.Ask, null, null, null, VoiceCommandClassifier.ScopeReply);
         chosen = MergeEntry(chosen, local);
-        return await WithSpokenAnswerAsync(chosen, transcript, request.CompetenceYm, speaker, ct);
+        return await WithSpokenAnswerAsync(chosen, transcript, request.CompetenceYm, speaker, voice, ct);
+    }
+
+    private static VoiceCommandResponse ExitResponse()
+        => ToResponse(new VoiceCommandClassifier.Result(
+            VoiceCommandClassifier.Action, null, VoiceCommandClassifier.ExitApp, null, VoiceCommandClassifier.ExitReply));
+
+    /// <summary>
+    /// Commands the server can answer without the model: session actions, how-to and capability questions,
+    /// and account numbers. These never invent data and never spend Gemini quota.
+    /// </summary>
+    private static bool IsDeterministic(VoiceCommandClassifier.Result local, string transcript)
+    {
+        if (local.Action is VoiceCommandClassifier.CloseMonth or VoiceCommandClassifier.RepeatEntry
+            or VoiceCommandClassifier.UndoEntry or VoiceCommandClassifier.InviteFamily)
+            return true;
+        if (local.Intent != VoiceCommandClassifier.Ask || IanInsight.LooksLike(transcript))
+            return false;
+        return VoiceCommandClassifier.LooksLikeHowTo(transcript)
+            || VoiceCommandClassifier.LooksLikeHelp(transcript)
+            || IsAccountQuestion(transcript);
     }
 
     public async Task<VoiceUserResponse> CurrentUserAsync(CancellationToken ct)
@@ -384,6 +445,21 @@ public sealed class VoiceCommandService
             if (intent == VoiceCommandClassifier.Action)
             {
                 var action = ReadString(root, "action");
+                if (action is VoiceCommandClassifier.CloseMonth or VoiceCommandClassifier.RepeatEntry
+                    or VoiceCommandClassifier.UndoEntry or VoiceCommandClassifier.InviteFamily or VoiceCommandClassifier.ExitApp)
+                {
+                    var modelEmail = ReadString(root, "email");
+                    var modelCompetence = ReadString(root, "competenceYm");
+                    return new VoiceCommandClassifier.Result(
+                        VoiceCommandClassifier.Action,
+                        null,
+                        action,
+                        null,
+                        ReadString(root, "reply") ?? string.Empty,
+                        action == VoiceCommandClassifier.InviteFamily ? VoiceCommandClassifier.ReadEmail(modelEmail) : null,
+                        action == VoiceCommandClassifier.CloseMonth && Competence.IsValid(modelCompetence) ? modelCompetence : null);
+                }
+
                 if (action is not (VoiceCommandClassifier.CreateEntry or VoiceCommandClassifier.CreateBudget)
                     || !root.TryGetProperty("entry", out var entry)
                     || entry.ValueKind != JsonValueKind.Object)
@@ -451,16 +527,19 @@ public sealed class VoiceCommandService
         string transcript,
         string? competenceYm,
         (string Full, string First)? speaker,
+        string? voice,
         CancellationToken ct)
     {
+        if (result.Action == VoiceCommandClassifier.ExitApp)
+            return ExitResponse();
         if (result.Intent != VoiceCommandClassifier.Ask)
-            return ToResponse(result with { Reply = Address(speaker, result.Reply) });
+            return ToResponse(EnrichAction(result, transcript) with { Reply = Address(speaker, result.Reply) });
         if (VoiceCommandClassifier.LooksLikeOpen(transcript))
         {
             if (IsModelReply(result.Reply))
                 return ToResponse(result with { Reply = Address(speaker, result.Reply) });
 
-            var line = await ComposeGreetingAsync(transcript, speaker, ct);
+            var line = await ComposeGreetingAsync(transcript, speaker, voice, ct);
             if (!string.IsNullOrWhiteSpace(line))
                 return ToResponse(result with { Reply = line });
 
@@ -471,14 +550,36 @@ public sealed class VoiceCommandService
             var insight = await ComposeInsightAsync(transcript, competenceYm, ct);
             return ToResponse(result with { Reply = Address(speaker, insight) });
         }
-        if (!string.IsNullOrWhiteSpace(result.Reply))
-            return ToResponse(result with { Reply = Address(speaker, result.Reply) });
 
-        var fallback = VoiceCommandClassifier.LooksLikeHelp(transcript)
-            ? VoiceCommandClassifier.HelpReply
-            : VoiceCommandClassifier.ScopeReply;
-        return ToResponse(result with { Reply = Address(speaker, fallback) });
+        var helpAnswer = ResolveHelp(transcript);
+        if (helpAnswer is not null)
+            return ToResponse(result with { Reply = helpAnswer.Value.Reply, Route = helpAnswer.Value.Route });
+
+        var account = await AnswerAccountAsync(transcript, competenceYm, ct);
+        if (account is not null)
+            return ToResponse(result with { Reply = account });
+
+        if (IsModelReply(result.Reply))
+            return ToResponse(result with { Reply = Address(speaker, result.Reply) });
+        if (!string.IsNullOrWhiteSpace(result.Reply))
+            return ToResponse(result);
+
+        return ToResponse(result with { Reply = VoiceCommandClassifier.OffTopicReply });
     }
+
+    /// <summary>Fills invite e-mail and close-month competence from the transcript when the model left them out.</summary>
+    private static VoiceCommandClassifier.Result EnrichAction(VoiceCommandClassifier.Result result, string transcript)
+        => result.Action switch
+        {
+            VoiceCommandClassifier.InviteFamily => result with { Email = result.Email ?? VoiceCommandClassifier.ReadEmail(transcript) },
+            VoiceCommandClassifier.CloseMonth => result with
+            {
+                CompetenceYm = Competence.IsValid(result.CompetenceYm)
+                    ? result.CompetenceYm
+                    : VoiceCommandClassifier.ReadCompetence(transcript, BrazilNow()),
+            },
+            _ => result,
+        };
 
     private static bool IsModelReply(string? reply)
     {
@@ -504,6 +605,7 @@ public sealed class VoiceCommandService
     private async Task<string?> ComposeGreetingAsync(
         string transcript,
         (string Full, string First)? speaker,
+        string? voice,
         CancellationToken ct)
     {
         if (!_gemini.IsConfigured)
@@ -513,7 +615,7 @@ public sealed class VoiceCommandService
 
         var who = speaker is null ? "" : $"Trate por {speaker.Value.First}. ";
         var raw = await _gemini.GenerateJsonAsync(
-            "Você é o Ian. Responda só JSON {\"reply\":\"...\"}. " +
+            "Você é " + CompanionName(voice) + ". Responda só JSON {\"reply\":\"...\"}. " +
             "A pessoa cumprimentou. Escreva uma frase falada, natural e curta. " +
             who +
             "Não liste funções do app e não use menu.",
@@ -592,5 +694,7 @@ public sealed class VoiceCommandService
                     result.Entry.CategoryName,
                     result.Entry.AccountName,
                     result.Entry.Date),
-            result.Reply);
+            result.Reply,
+            result.Email,
+            result.CompetenceYm);
 }

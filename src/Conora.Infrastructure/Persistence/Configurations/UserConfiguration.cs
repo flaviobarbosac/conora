@@ -34,6 +34,11 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.IsTrainingStudent).IsRequired().HasDefaultValue(false);
         builder.Property(u => u.TrialEndsAtUtc);
         builder.Property(u => u.TrialEndingNoticeForUtc);
+        builder.Property(u => u.AcquisitionChannel).HasMaxLength(32);
+        builder.Property(u => u.AcquisitionDetail).HasMaxLength(500);
+        builder.Property(u => u.AcquisitionCapturedAtUtc);
+        builder.Property(u => u.BudgetNudgeDay1SentAtUtc);
+        builder.Property(u => u.BudgetNudgeDay3SentAtUtc);
         builder.Property(u => u.ComplimentaryAccessIndefinite).IsRequired().HasDefaultValue(false);
         builder.Property(u => u.ComplimentaryAccessUntilUtc);
         builder.Property(u => u.ThemeId).IsRequired().HasMaxLength(40);
@@ -47,6 +52,7 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.MonthCloseDay).IsRequired();
         builder.Property(u => u.IncludeAbsoluteValuesInRetrospective).IsRequired();
         builder.Property(u => u.VoiceEntryConfirm).IsRequired().HasDefaultValue(true);
+        builder.Property(u => u.VoiceEnabled).IsRequired().HasDefaultValue(false);
         builder.Property(u => u.BudgetAlertPercent).IsRequired().HasDefaultValue(70);
         builder.Property(u => u.PhotoEvolutionEnabled).IsRequired().HasDefaultValue(true);
         builder.Property(u => u.HomeJourneyTimelineEnabled).IsRequired().HasDefaultValue(true);

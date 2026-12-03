@@ -13,18 +13,23 @@ public sealed record VoiceUserResponse(string Name, string FirstName);
 public sealed record VoiceCommandRequest(
     string Transcript,
     string? CompetenceYm = null,
-    IReadOnlyList<VoiceTurn>? History = null);
+    IReadOnlyList<VoiceTurn>? History = null,
+    string? Voice = null);
 
 /// <summary>
 /// Classified spoken command. The client navigates and saves; this response never does either.
-/// Intent: navigate | action | ask. Action today: create-entry.
+/// Intent: navigate | action | ask.
+/// Actions: create-entry, create-budget, close-month, repeat-entry, undo-entry, invite-family, exit-app.
+/// Email is set for invite-family when spoken. CompetenceYm is set for close-month when a month was said.
 /// </summary>
 public sealed record VoiceCommandResponse(
     string Intent,
     string? Route,
     string? Action,
     VoiceEntryDraft? Entry,
-    string Reply);
+    string Reply,
+    string? Email = null,
+    string? CompetenceYm = null);
 
 public sealed record VoiceEntryDraft(
     string Type,

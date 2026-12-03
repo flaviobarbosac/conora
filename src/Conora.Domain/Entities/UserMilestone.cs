@@ -9,6 +9,9 @@ public class UserMilestone : ModelBase, ITenantOwned
     public int Points { get; private set; }
     public DateTime GrantedAt { get; private set; }
 
+    /// <summary>When the person was told about this milestone (push/e-mail). Null = notice pending.</summary>
+    public DateTime? NotifiedAtUtc { get; private set; }
+
     private UserMilestone()
     {
     }
@@ -20,4 +23,6 @@ public class UserMilestone : ModelBase, ITenantOwned
         Points = points,
         GrantedAt = grantedAt
     };
+
+    public void MarkNotified(DateTime utc) => NotifiedAtUtc ??= utc;
 }

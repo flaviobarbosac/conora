@@ -1,3 +1,4 @@
+using Conora.Domain.Catalog;
 using Conora.Domain.Ports;
 
 namespace Conora.Services;
@@ -21,6 +22,9 @@ public static class ConoraEmailCatalog
             Verify($"{root}/app/validar-email?token=exemplo&app=1"),
             Reset($"{root}/app/redefinir-senha?token=exemplo&app=1"),
             Trial("Maria", $"{root}/app/plano"),
+            BudgetNudgeDay1("Maria", $"{root}/app/orcamento"),
+            BudgetNudgeDay3("Maria", $"{root}/app/orcamento"),
+            MilestoneAchieved("Maria", MilestoneCatalog.Ordered[1], 1, $"{root}/app/marcos"),
             HotmartRelease("Maria"),
             FamilyInvite("João", $"{root}/app/grupo/convite/exemplo", new DateTime(2026, 12, 7, 18, 0, 0, DateTimeKind.Utc)),
             FamilyJoined("Maria", "maria@exemplo.com"),
@@ -208,6 +212,69 @@ public static class ConoraEmailCatalog
             ActionLabel = "Assinar o Conora",
             ActionUrl = planUrl,
         });
+
+    public static ConoraEmail BudgetNudgeDay1(string name, string budgetUrl) => new(
+        "orcamento-dia-1",
+        "Dia 1 · Monte o orçamento",
+        "Monte o orçamento do mês no Conora",
+        new EmailContent(
+            $"{name}, o próximo passo é o orçamento.",
+            [
+                "Você já entrou no Conora. Agora vale montar o previsto do mês: o teto de cada categoria.",
+                "Leva poucos minutos. Com o orçamento pronto, o Raio-X e os alertas passam a fazer sentido.",
+            ])
+        {
+            Preheader = "Monte o previsto do mês. É o passo que organiza o resto.",
+            Subtitle = "Vivendo bem o presente, planejando um futuro melhor.",
+            ActionLabel = "Abrir o Orçamento",
+            ActionUrl = budgetUrl,
+        });
+
+    public static ConoraEmail BudgetNudgeDay3(string name, string budgetUrl) => new(
+        "orcamento-dia-3",
+        "Dia 3 · Ainda sem orçamento",
+        "Seu orçamento ainda não está montado",
+        new EmailContent(
+            $"{name}, o orçamento ainda está em branco.",
+            [
+                "Já se passaram alguns dias. Sem o previsto do mês, o Conora não consegue te avisar quando uma categoria aperta.",
+                "Abra o Orçamento, coloque o teto nas categorias que importam e siga o mês com clareza.",
+            ])
+        {
+            Preheader = "Ainda dá tempo de montar o orçamento nesta degustação.",
+            Subtitle = "Vivendo bem o presente, planejando um futuro melhor.",
+            ActionLabel = "Montar o Orçamento",
+            ActionUrl = budgetUrl,
+        });
+
+    public static ConoraEmail MilestoneAchieved(
+        string name,
+        MilestoneDefinition highest,
+        int count,
+        string milestonesUrl)
+    {
+        var headline = MilestoneNoticeCopy.Headline(highest);
+        var paragraphs = new List<string> { MilestoneNoticeCopy.Achievement(highest) };
+        if (count > 1)
+            paragraphs.Add($"Desta vez vieram {count} marcos de uma vez. Todos estão na sua jornada.");
+
+        var next = MilestoneNoticeCopy.Next(highest);
+        paragraphs.Add(next is null
+            ? "Você completou todos os marcos do Conora. Cada passo dessa jornada foi seu."
+            : $"O próximo marco é {next.Title}. Quando você conseguir, a gente comemora junto: mais um passo seu pro controle da sua vida financeira.");
+
+        return new(
+            "marco",
+            "Marco conquistado",
+            $"{headline}: {highest.Title}",
+            new EmailContent($"{name}, o {MilestoneNoticeCopy.Ordinal(MilestoneNoticeCopy.Position(highest.Key))} marco é seu.", paragraphs)
+            {
+                Preheader = $"{highest.Title}. Veja a sua conquista no Conora.",
+                Subtitle = "Vivendo bem o presente, planejando um futuro melhor.",
+                ActionLabel = "Ver a sua conquista",
+                ActionUrl = milestonesUrl,
+            });
+    }
 
     public static ConoraEmail HotmartRelease(string name) => new(
         "hotmart",

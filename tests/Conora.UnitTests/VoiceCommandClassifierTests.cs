@@ -123,11 +123,126 @@ public class VoiceCommandClassifierTests
         var result = VoiceCommandClassifier.Classify("em que você pode me ajudar?");
         Assert.Equal(VoiceCommandClassifier.Ask, result.Intent);
         Assert.Equal(VoiceCommandClassifier.HelpReply, result.Reply);
-        Assert.Contains("despesa", result.Reply, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("receita", result.Reply, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("orçamento", result.Reply, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("Posso abrir telas, lançar, ver seus números e explicar como fazer no Conora.", result.Reply);
         Assert.Null(result.Route);
         Assert.Null(result.Action);
+    }
+
+    [Theory]
+    [InlineData("feche o sistema")]
+    [InlineData("fecha o sistema")]
+    [InlineData("feche o Conora")]
+    [InlineData("fecha o conora")]
+    [InlineData("fechar o Conora")]
+    [InlineData("sair do Conora")]
+    public void ExitPhrases_exitTheApp_notCloseMonth(string transcript)
+    {
+        var result = VoiceCommandClassifier.Classify(transcript);
+        Assert.Equal(VoiceCommandClassifier.Action, result.Intent);
+        Assert.Equal(VoiceCommandClassifier.ExitApp, result.Action);
+        Assert.Equal("Encerrando.", result.Reply);
+        Assert.True(VoiceCommandClassifier.IsExit(transcript));
+    }
+
+    [Theory]
+    [InlineData("feche o mês")]
+    [InlineData("fechar o mes")]
+    [InlineData("fecha o mês")]
+    public void CloseMonthPhrases_closeTheMonth(string transcript)
+    {
+        var result = VoiceCommandClassifier.Classify(transcript);
+        Assert.Equal(VoiceCommandClassifier.CloseMonth, result.Action);
+        Assert.False(VoiceCommandClassifier.IsExit(transcript));
+        Assert.Null(result.CompetenceYm);
+    }
+
+    [Fact]
+    public void CloseMonth_readsCompetenceFromSpeech()
+    {
+        var result = VoiceCommandClassifier.Classify("fecha o mês 2026-09");
+        Assert.Equal(VoiceCommandClassifier.CloseMonth, result.Action);
+        Assert.Equal("2026-09", result.CompetenceYm);
+        Assert.Equal("2026-04", VoiceCommandClassifier.ReadCompetence("fecha o mês passado", new DateTime(2026, 5, 20)));
+        Assert.Equal("2026-10", VoiceCommandClassifier.ReadCompetence("feche o mês de outubro", new DateTime(2026, 12, 2)));
+        Assert.Null(VoiceCommandClassifier.ReadCompetence("feche o mês", new DateTime(2026, 12, 2)));
+    }
+
+    [Theory]
+    [InlineData("repete o último")]
+    [InlineData("repete o lançamento")]
+    [InlineData("lança de novo")]
+    [InlineData("de novo o mesmo")]
+    public void RepeatPhrases_repeatTheLastEntry(string transcript)
+        => Assert.Equal(VoiceCommandClassifier.RepeatEntry, VoiceCommandClassifier.Classify(transcript).Action);
+
+    [Theory]
+    [InlineData("desfaz o último")]
+    [InlineData("desfaz o lançamento")]
+    [InlineData("apaga o último")]
+    public void UndoPhrases_undoTheLastEntry(string transcript)
+        => Assert.Equal(VoiceCommandClassifier.UndoEntry, VoiceCommandClassifier.Classify(transcript).Action);
+
+    [Fact]
+    public void Invite_readsEmail_orLeavesItNull()
+    {
+        var withEmail = VoiceCommandClassifier.Classify("convida maria@exemplo.com para o grupo");
+        Assert.Equal(VoiceCommandClassifier.InviteFamily, withEmail.Action);
+        Assert.Equal("maria@exemplo.com", withEmail.Email);
+
+        var spoken = VoiceCommandClassifier.Classify("convidar maria arroba exemplo ponto com");
+        Assert.Equal("maria@exemplo.com", spoken.Email);
+
+        var without = VoiceCommandClassifier.Classify("quero convidar alguém");
+        Assert.Equal(VoiceCommandClassifier.InviteFamily, without.Action);
+        Assert.Null(without.Email);
+    }
+
+    [Theory]
+    [InlineData("como convido alguém?")]
+    [InlineData("como fecho o mês?")]
+    [InlineData("como faço um lançamento?")]
+    [InlineData("como lanço uma despesa?")]
+    public void HowTo_isAnAsk_notACommand(string transcript)
+    {
+        var result = VoiceCommandClassifier.Classify(transcript);
+        Assert.Equal(VoiceCommandClassifier.Ask, result.Intent);
+        Assert.Null(result.Action);
+        Assert.True(VoiceCommandClassifier.LooksLikeHowTo(transcript));
+    }
+
+    [Theory]
+    [InlineData("como marco dívida no fechamento")]
+    [InlineData("como marcar a dívida")]
+    [InlineData("como marcar dívida")]
+    [InlineData("onde marco a dívida")]
+    [InlineData("o que é dívida?")]
+    [InlineData("como eu abro o orçamento?")]
+    [InlineData("como quito uma dívida?")]
+    public void DebtHowTo_isAnAsk_notACommand(string transcript)
+    {
+        var result = VoiceCommandClassifier.Classify(transcript);
+        Assert.Equal(VoiceCommandClassifier.Ask, result.Intent);
+        Assert.Null(result.Action);
+        Assert.True(VoiceCommandClassifier.LooksLikeHowTo(transcript));
+    }
+
+    [Theory]
+    [InlineData("como está meu mês")]
+    [InlineData("como estamos")]
+    [InlineData("como vai")]
+    [InlineData("como você pode me ajudar")]
+    [InlineData("como vamos hoje")]
+    public void StatusQuestions_areNotHowTo(string transcript)
+        => Assert.False(VoiceCommandClassifier.LooksLikeHowTo(transcript));
+
+    [Theory]
+    [InlineData("convida joao@exemplo.com")]
+    [InlineData("quero convidar a Maria arroba exemplo ponto com")]
+    public void InvitePhrases_areInviteActions(string transcript)
+    {
+        var result = VoiceCommandClassifier.Classify(transcript);
+        Assert.Equal(VoiceCommandClassifier.InviteFamily, result.Action);
+        Assert.False(VoiceCommandClassifier.LooksLikeHowTo(transcript));
     }
 
     [Fact]

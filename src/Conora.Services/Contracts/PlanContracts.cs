@@ -75,7 +75,8 @@ public sealed record ConsoleUserAccessResponse(
     string? Phone,
     string? Municipio,
     string? Uf,
-    string AccessGroup);
+    string AccessGroup,
+    string? AcquisitionChannel = null);
 
 public sealed record LiveBroadcastRequest(
     string Template,

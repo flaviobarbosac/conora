@@ -8,19 +8,19 @@ public sealed class HelpService
     private static readonly IReadOnlyList<HelpStepResponse> Steps =
     [
         new(1, "diagnosticar", "Diagnosticar",
-            "Descubra para onde seu dinheiro vai hoje. Informe a renda bruta, o INSS e o IR para ver a renda gastável do mês."),
+            "Descubra para onde seu dinheiro vai hoje. Informe a renda bruta, o INSS e o IR para ver a renda gastável do mês. Sem esse dado, o Conora não inventa a sua renda."),
         new(2, "organizar", "Organizar",
-            "Cadastre suas contas, cartões e as categorias (Orçamento e Patrimônio). Cada centavo precisa ter um lugar para ser registrado."),
+            "Cadastre suas contas, cartões e as categorias (Orçamento e Patrimônio). Cada centavo precisa ter um lugar — o que não estiver no plano não entra no Raio-X."),
         new(3, "planejar", "Planejar",
-            "Em Orçamento, defina o planejado do mês (simples ou detalhado). O Raio-X só acompanha previsto × realizado."),
+            "Em Orçamento, defina o planejado do mês (simples ou detalhado). O Raio-X só acompanha previsto × realizado do que você planejou e lançou."),
         new(4, "registrar", "Registrar",
-            "Lance receitas e despesas no dia a dia. A movimentação é a única fonte da verdade do aplicativo."),
+            "Lance receitas e despesas no dia a dia. A movimentação é a única fonte da verdade: o que não for lançado não aparece nos totais nem no fechamento."),
         new(5, "acompanhar", "Acompanhar",
-            "No Raio-X, abra as contas sintéticas e os grupos para ver totais e lançamentos. Os alertas avisam aos 70%, aos 100% e quando o limite é ultrapassado."),
+            "No Raio-X, abra as contas sintéticas e os grupos para ver totais e lançamentos. Os alertas avisam aos 70%, aos 100% e quando o limite é ultrapassado — com base no que você registrou."),
         new(6, "corrigir", "Corrigir",
-            "Ajuste o orçamento do mês aberto quando a realidade mudar e feche o mês para travar o histórico."),
+            "Ajuste o orçamento do mês aberto quando a realidade mudar. Ao fechar o mês, marque nas Contas em aberto o que é dívida (o restante continua sobra) e trave o histórico. Sem fechar e sem marcar, a dívida não nasce sozinha."),
         new(7, "construir", "Construir",
-            "Crie projetos com prazo e início do rateio. O Conora gera a parcela sugerida no orçamento até o prazo.")
+            "Crie projetos com prazo e início do rateio. O Conora gera a parcela sugerida no orçamento até o prazo — depois disso, o aporte é você quem lança.")
     ];
 
     private static readonly IReadOnlyList<HelpTermResponse> Glossary =
@@ -76,7 +76,31 @@ public sealed class HelpService
         new("visao-familia-pessoal", "Visão Família / Pessoal",
             "Seletor em Orçamento e Raio-X quando você está em grupo. Família (consolidado) soma o que for de escopo Família; Pessoal mostra só as suas contas marcadas como Pessoal."),
         new("onboarding", "Onboarding (jornada Raio X)",
-            "Passos iniciais após o cadastro: diagnosticar, organizar, planejar, registrar, acompanhar, corrigir e construir. Concluir marca a jornada como feita na conta.")
+            "Passos iniciais após o cadastro: diagnosticar, organizar, planejar, registrar, acompanhar, corrigir e construir. Concluir marca a jornada como feita na conta."),
+        new("nada-escapa", "Nada escapa — com a sua parte",
+            "O Conora guarda e soma o que você cadastra, lança, marca e fecha. Conta, cartão, lançamento, dívida do fechamento, patrimônio e projeto só entram quando você faz a sua parte. O app não inventa movimento nem dívida sozinho."),
+        new("divida", "Dívida",
+            "Valor em aberto que você ainda deve. No Conora há dois lugares: Passivo no Patrimônio (empréstimo, financiamento, cartão como dívida cadastrada) e dívida do fechamento (conta do orçamento que ficou sem pagar no mês). As duas entram no Raio-X; a do fechamento também aparece como “dívidas em aberto” no mês seguinte."),
+        new("divida-fechamento", "Dívida do fechamento",
+            "Ao fechar o mês, o Conora lista o previsto sem lançamento (contas em aberto). Você marca o que é dívida. O marcado vira dívida nova e segue em aberto no Raio-X. O que ficar sem marca continua sobra e não vira dívida. Sem marcar nada, nada daquela lista vira dívida."),
+        new("sobra-fechamento", "Sobra no fechamento",
+            "No Fechar mês, conta do orçamento com previsto e sem lançamento que você não marcou como dívida. Não entra em dívidas em aberto. Só o que você marcar como dívida passa para o mês seguinte como em aberto."),
+        new("previsto-sem-lancamento", "Previsto sem lançamento",
+            "Linha do orçamento com valor planejado e realizado zero (ou abaixo do planejado, no em aberto). No fechamento aparece em Contas em aberto para você decidir: dívida ou sobra."),
+        new("passivo", "Passivo (patrimônio)",
+            "Categoria de Patrimônio para o que você deve: financiamento, empréstimo, cartão como dívida. Cadastre o item em Cadastros → Patrimônio com a categoria Passivo e o valor atual. O tipo Ativo/Passivo vem da categoria, não de um seletor no formulário."),
+        new("ativo", "Ativo (patrimônio)",
+            "Categoria de Patrimônio para o que você tem: imóvel, carro, investimento. Cadastre em Cadastros → Patrimônio com a categoria Ativo e o valor atual."),
+        new("patrimonio-liquido", "Patrimônio líquido",
+            "Soma dos ativos menos soma dos passivos. Aparece no Início e no Raio-X. Não é conta bancária: é o resultado do que você tem e do que deve."),
+        new("ian-clara", "Ian e Clara",
+            "Companheiros de voz do Conora. Em Configurações → Ritmo, ligue a voz. No Início, escolha o personagem e fale o nome (Ian ou Clara) ou toque no rosto. Eles abrem telas, lançam, leem números da sua conta e explicam como fazer com o texto desta Central de ajuda. Só tratam desta conta."),
+        new("voz-conora", "Voz no Conora",
+            "Preferência em Configurações → Ritmo. Desligada por padrão. Ligada: arco de voz no Início e microfone. “Confirmar lançamento por voz” (só aparece com a voz ligada) pede um sim antes de gravar o lançamento falado."),
+        new("whatsapp-vinculo", "Vínculo do WhatsApp",
+            "Em Configurações → WhatsApp, toque em Abrir WhatsApp. A mensagem já vem com um código desta conta. Envie no aparelho. Depois disso, o número fica vinculado e dá para lançar por mensagem. Só este celular e esta conta."),
+        new("aporte-projeto", "Aporte no projeto",
+            "Lançamento de receita na categoria do projeto de vida. Reduz o valor atualizado (meta menos o que já entrou). Se a categoria tem mais de um projeto, escolha qual antes de salvar.")
     ];
 
     private static readonly IReadOnlyList<HelpModuleResponse> Modules =
@@ -90,7 +114,7 @@ public sealed class HelpService
                 new("O que fica em comum (visão somada)", "Início (totais do mês), Raio-X e Orçamento na visão Família, relatórios do mês — somam o que for de escopo Família. Projetos de vida podem ser pessoais ou do grupo."),
                 new("Responsável pelo orçamento", "Quem cria o grupo (ou quem recebe a transferência) é o responsável. Só essa pessoa edita o planejado consolidado e convida gente nova. Sem grupo (sozinho), você convida e edita o próprio orçamento."),
                 new("Transferir responsabilidade", "Em Membros, o responsável pode pedir transferência ao outro. O outro precisa aceitar. Ao aceitar, passa a ser quem convida e edita o orçamento. Convites ainda abertos do responsável anterior são cancelados. Enquanto a transferência estiver pendente, dá para cancelar."),
-                new("Como vincular (convidar)", "Só o responsável pelo grupo convida. Abra Cadastros → Membros, informe o e-mail e envie. A pessoa precisa entrar no Conora com esse e-mail. Se o responsável sair depois de transferir, quem assumiu é quem convida."),
+                new("Como vincular (convidar)", "Só o responsável pelo grupo convida. Abra Cadastros → Membros, informe o e-mail e envie. A pessoa precisa entrar no Conora com esse e-mail. Se o responsável sair depois de transferir, quem assumiu é quem convida. Com a voz ligada, dá para pedir ao Ian ou à Clara para convidar pelo e-mail; eles repetem o e-mail e só enviam depois de um sim."),
                 new("Como aceitar o convite", "A pessoa abre o link do e-mail, entra com a conta do e-mail convidado e confirma. O vínculo é criado; quem convidou recebe aviso no app e, se habilitado, e-mail."),
                 new("Regras do convite", "O link é de uso único, com prazo, preso ao e-mail convidado. Outro e-mail não entra. Se expirar ou for cancelado, envie outro. Segundo clique no mesmo link informa que já está no grupo."),
                 new("Como desvincular (sair)", "Em Membros, use Sair do grupo. Seu orçamento e telas voltam a ser só seus. O grupo se encerra para os dois. Projetos do grupo ficam com quem criou."),
@@ -102,20 +126,24 @@ public sealed class HelpService
             ]),
 
         new("inicio", "Início",
-            "Painel do mês: pizzas de renda e despesa, comparação em barra, e os blocos Orçamento, Patrimônio e Projetos de vida. Em grupo familiar, os totais somam o que for de escopo Família (modelo Família-primeiro).",
+            "Painel do mês: pizzas de renda e despesa, comparação em barra, e os blocos Orçamento, Patrimônio e Projetos de vida. Em grupo familiar, os totais somam o que for de escopo Família (modelo Família-primeiro). Os números são só do que você já lançou e cadastrou.",
             [
+                new("Sua parte", "O Conora não deixa escapar o que entrou no app: lançamento, orçamento, dívida marcada no fechamento, bem, passivo e projeto. A sua parte é cadastrar, lançar, marcar dívida ao fechar e acompanhar. Sem isso, a tela fica vazia ou incompleta — e isso é esperado."),
                 new("Renda e despesa", "Duas pizzas com legenda: detalhamento da renda e da despesa realizadas no mês."),
                 new("Comparativo", "Barra horizontal com o total de renda frente ao total de despesa."),
                 new("Visão macro", "Três blocos: orçamento (previsto × realizado), patrimônio (ativo e passivo) e projetos de vida (horizontes)."),
                 new("Grupo familiar", "Com vínculo ativo, os totais refletem a visão consolidada (categorias Família). Contas Pessoal do outro membro não entram na sua soma."),
                 new("Projetos de vida", "Três barras: verde curto, amarelo médio, azul longo. Vermelho só quando o acumulado passa a meta (Acima da meta). Clique abre a lista filtrada."),
-                new("Alertas", "Avisos de orçamento, limite de cartão e mês negativo."),
-                new("Como lançar", "No círculo do Início há dois jeitos: foto do comprovante e lançamento manual, no lápis. A foto lê o valor. O lápis abre o lançamento para preencher na mão.")
+                new("Alertas", "Avisos de orçamento, limite de cartão e mês negativo. Toque no sino para ler; ao abrir, os não lidos são marcados."),
+                new("Como lançar", "No círculo do Início há dois jeitos: foto do comprovante e lançamento manual, no lápis. A foto lê o valor. O lápis abre o lançamento para preencher na mão."),
+                new("Como falar com o Ian ou a Clara", "Em Configurações → Ritmo, ligue a voz. No Início escolha o personagem. Fale “Ian” ou “Clara” (ou toque no rosto) e diga o pedido. Sem o nome, a conversa da sala não vira comando. Desligada a voz, o arco de microfone some; o retrato continua."),
+                new("O que eles fazem", "Abrir telas, lançar despesa ou receita, registrar orçamento, dizer números da sua conta (saldo, renda, despesa, previsto × realizado), explicar como fazer (texto desta ajuda) e, com um sim falado, fechar o mês, repetir ou desfazer o último lançamento por voz, ou convidar o cônjuge pelo e-mail. “Feche o Conora” encerra o app.")
             ]),
 
         new("lancamentos", "Lançamentos",
-            "Registra o movimento do dia a dia. É a fonte do realizado no Raio-X.",
+            "Registra o movimento do dia a dia. É a fonte do realizado no Raio-X. Sem lançamento, o gasto ou a receita não entram em lugar nenhum do Conora.",
             [
+                new("Sua parte", "Toda movimentação que importa precisa ser lançada (na mão, por foto, por voz ou pelo WhatsApp). O Conora soma e alerta; ele não cria lançamento sozinho."),
                 new("Tipo", "Despesa, renda, transferência ou contribuição. Projeto de vida só entra em receita."),
                 new("Valor", "Valor do lançamento, sempre com duas casas decimais."),
                 new("Data", "Dia em que a movimentação ocorreu."),
@@ -126,7 +154,10 @@ public sealed class HelpService
                 new("Insert (web)", "No computador, Insert abre o formulário de novo lançamento. Não vale no app nativo. Não dispara se o foco estiver em um campo de texto."),
                 new("Editar", "Clique na linha de despesa, renda ou transferência para abrir o formulário preenchido. Salvar grava; Cancelar (ou Fechar) descarta o rascunho. O tipo não muda na edição."),
                 new("Excluir", "Lixeira vermelha. Pede confirmação."),
-                new("Competência", "Mês em que o lançamento entra no orçamento e nos relatórios.")
+                new("Competência", "Mês em que o lançamento entra no orçamento e nos relatórios."),
+                new("Foto do comprovante", "No círculo do Início, use a câmera. O Conora lê valor e data; você confirma categoria e conta antes de gravar."),
+                new("Lançamento e dívida", "Ao lançar no mês atual, o app pode perguntar se o valor é dívida ou se quita dívidas em aberto. Marque as dívidas na ordem do rateio quando for quitação."),
+                new("Como filtrar por categoria e mês", "Em Lançamentos, escolha a competência e a conta do plano. A lista mostra só aquele período e aquela categoria. Dá para comparar dois meses abrindo um de cada vez.")
             ]),
 
         new("raio-x", "Raio-X",
@@ -141,6 +172,7 @@ public sealed class HelpService
                 new("Navegar", "Clique desce a cadeia de contas. Só o item lançado (lançamento, projeto ou patrimônio) abre a tela de registro."),
                 new("Totais", "Cada linha soma as contas de baixo."),
                 new("% do previsto", "Com orçamento, mostra o progresso. Sem orçamento lançado, aparece 0% em amarelo. Legenda: Amarelo = sem orçamento lançado."),
+                new("Dívidas em aberto", "Depois do fechamento, as categorias com dívida marcada aparecem destacadas. O total em aberto soma o que ainda não foi quitado. Atalho comum após Fechar mês: Ver dívidas no Raio-X."),
                 new("Sem categorias na visão", "Se a visão filtrada não tiver contas (ex.: Pessoal sem nenhuma marcada), a lista fica vazia — não fica carregando sem fim.")
             ]),
 
@@ -208,10 +240,11 @@ public sealed class HelpService
         new("projetos", "Projetos de vida",
             "Metas com prazo, início do rateio e conta do plano. Pessoal ou do grupo familiar. A receita nessa conta exige o projeto vinculado. O rateio é gravado no orçamento na criação.",
             [
+                new("Como cadastrar um projeto", "Abra Cadastros → Projetos de vida → Novo projeto. Informe nome, categoria (conta de Projetos de vida), escopo (Pessoal ou Família se estiver em grupo), meta em R$, prazo (mês) e início do rateio. Salvar grava o projeto e já rateia a parcela no orçamento de cada mês até o prazo."),
                 new("Dashboard", "Barras por horizonte: verde curto, amarelo médio, azul longo. Acima da meta fica vermelho, com o texto Acima da meta. Clique no card abre o detalhe."),
-                new("Nome", "Nome do objetivo."),
+                new("Nome", "Nome do objetivo (ex.: viagem, reserva de emergência, carro)."),
                 new("Descrição detalhada", "Texto livre do projeto (opcional). Aparece no detalhe e em preview no dashboard."),
-                new("Conta do plano", "Define o horizonte (curto/médio/longo). Contas de Projetos de vida; vários projetos podem usar a mesma conta."),
+                new("Conta do plano", "Categoria de Projetos de vida. Define o horizonte (curto/médio/longo) pelo grupo pai. Vários projetos podem usar a mesma conta."),
                 new("Meta", "Valor que você quer atingir."),
                 new("Prazo", "Competência alvo. Obrigatório e não pode ser antes do início do rateio."),
                 new("Início do rateio", "Primeiro mês no orçamento. Padrão: mês seguinte. Faixa: mês atual até o prazo."),
@@ -219,6 +252,7 @@ public sealed class HelpService
                 new("Orçamento gerado", "Ao criar o projeto, o Conora grava a parcela em cada mês do intervalo. Família e vários meses leem essas linhas. Excluir sem lançamento remove as parcelas. Com lançamento, a exclusão é bloqueada."),
                 new("Valor original", "Meta usada no rateio do orçamento. Não muda com os lançamentos."),
                 new("Valor atualizado", "Valor original menos os lançamentos de receita na categoria do projeto."),
+                new("Como aportar", "Em Lançamentos, registre uma receita na categoria do projeto. Se houver mais de um projeto na mesma conta, escolha qual. O aporte reduz o valor atualizado."),
                 new("Filtro da lista", "Na própria tela: Todos, Curto, Médio e Longo. Na Home, as barras abrem o filtro correspondente."),
                 new("Escopo pessoal", "Só você vê e edita."),
                 new("Escopo do grupo", "Aparece para os dois; só o dono edita ou apaga. Exige grupo ativo."),
@@ -227,12 +261,34 @@ public sealed class HelpService
             ]),
 
         new("patrimonio", "Patrimônio",
-            "Bens, dívidas e visão de patrimônio líquido.",
+            "Bens (ativos), dívidas cadastradas (passivos) e patrimônio líquido. O tipo Ativo ou Passivo vem da categoria escolhida — o formulário não tem seletor Ativo/Passivo.",
             [
-                new("Nome", "Identificação do item."),
-                new("Tipo", "Ativo (bem) ou passivo (dívida)."),
+                new("Como cadastrar um bem", "Abra Cadastros → Patrimônio → Novo item. Escolha uma categoria de Ativo (ex.: Automóvel, Imóvel), informe o nome (ex.: Civic 2018) e o valor atual. Salvar grava o item. O líquido sobe."),
+                new("Como cadastrar uma dívida no patrimônio", "Mesmo caminho: Novo item, categoria de Passivo (ex.: Financiamento de automóvel, Empréstimo). Nome e valor atual do que ainda deve. O líquido desce. Exemplo: carro R$ 45.000 (Ativo) e financiamento R$ 17.800 (Passivo) → líquido R$ 27.200."),
+                new("Nome", "Identificação do item (bem ou dívida)."),
+                new("Categoria", "Define se é Ativo ou Passivo. Escolha a conta analítica correta no plano de categorias."),
                 new("Valor", "Valor atual do bem ou da dívida. Receita na categoria aumenta; despesa diminui."),
-                new("Patrimônio líquido", "Ativos menos passivos.")
+                new("Patrimônio líquido", "Ativos menos passivos. Aparece no Início e no Raio-X."),
+                new("Dívida do orçamento × passivo", "Passivo é a dívida cadastrada no patrimônio. Dívida do fechamento é a conta do orçamento que ficou sem pagar no mês — veja o módulo Dívidas e Fechar mês."),
+                new("Tutorial", "Na Central de ajuda há o vídeo curto Dívidas, com a Clara mostrando o caminho no app.")
+            ]),
+
+        new("dividas", "Dívidas",
+            "Como o Conora trata o que ficou em aberto: no patrimônio (passivo) e, principalmente, no fechamento do mês (previsto sem lançamento marcado como dívida). O app mostra e guarda; marcar e quitar é a sua parte.",
+            [
+                new("Visão geral", "Há duas faces. Passivo: dívida cadastrada em Patrimônio (financiamento, empréstimo). Dívida do fechamento: ao fechar o mês, você marca as contas do orçamento que ficaram sem pagar; elas viram dívida em aberto e seguem no Raio-X. O passo a passo do fechamento está também no módulo Fechar mês."),
+                new("Nada escapa, com a sua parte", "O Conora lista o em aberto e mantém a dívida marcada até você quitar. Ele não decide sozinho o que é dívida: sem a sua marca no fechamento, o valor continua sobra."),
+                new("Passo a passo no fechamento", "1) Abra Fechar mês e escolha a competência. 2) Leia a prévia (resultado, orçamento, renda × despesa). 3) Em Contas em aberto, marque só o que é dívida. 4) Confira os totais Vira dívida e Continua sobra. 5) Confirme Fechar. Sem marcar, nada da lista vira dívida."),
+                new("O que é conta em aberto", "Categoria com valor planejado no orçamento e sem lançamento (ou com falta). O Conora lista essas linhas para você decidir."),
+                new("Marcar = dívida", "Caixa marcada: aquele valor entra como dívida nova deste fechamento e continua em aberto nos meses seguintes até quitar."),
+                new("Não marcar = sobra", "Caixa sem marca: o valor continua sobra. Não vira dívida e não aparece como dívida em aberto depois."),
+                new("Prévia dos totais", "Vira dívida: soma do que você marcou (só o que ainda não estava registrado). Continua sobra: o restante da lista. Dívidas em aberto: o que já vinha de meses anteriores e ainda não foi quitado."),
+                new("Depois de fechar", "O atalho natural é Ver dívidas no Raio-X. Lá as categorias com dívida em aberto ficam destacadas."),
+                new("Como registrar um passivo", "Cadastros → Patrimônio → Novo item → categoria Passivo → nome e valor. Detalhe no módulo Patrimônio. Passivo não substitui a dívida do fechamento: um é cadastro de patrimônio; o outro nasce do orçamento não pago."),
+                new("Como quitar", "Ao lançar uma despesa no mês atual, o app pode perguntar se o valor quita dívidas. Marque as dívidas na ordem do rateio. O lançamento abate o em aberto."),
+                new("Onde ver", "Fechar mês (prévia e Contas em aberto) e Raio-X (categorias com dívida em aberto)."),
+                new("Família", "No grupo, o em aberto do consolidado já desconta o que a família lançou. Cada um fecha o próprio mês."),
+                new("Tutorial", "Vídeo Dívidas na Central de ajuda.")
             ]),
 
         new("diagnostico", "Diagnóstico de renda",
@@ -267,13 +323,21 @@ public sealed class HelpService
             ]),
 
         new("mes", "Fechar mês",
-            "Trava a competência para não alterar o histórico sem querer.",
+            "Trava a competência e decide o destino do previsto sem lançamento: dívida ou sobra. Sem fechar, o histórico do mês continua aberto a alterações. Sem marcar, a dívida do orçamento não nasce.",
             [
+                new("Sua parte", "O Conora mostra o que ficou em aberto e trava o mês quando você fecha. A decisão dívida ou sobra é sua: marque as caixas. Nada escapa do que você marcou; o que você não marcar não vira dívida sozinho."),
+                new("Como fechar", "Abra Orçamento → Fechar mês (menu /mes). Escolha a competência. No mês atual, só a partir do dia de fechamento em Configurações → Ritmo. Revise a prévia, marque as dívidas nas Contas em aberto e confirme Fechar."),
                 new("Competência", "Mês que será fechado ou reaberto."),
-                new("Fechar", "Impede novos lançamentos naquele mês. No mês atual, só após o dia configurado em Preferências."),
+                new("Prévia do mês", "Antes de fechar: resultado (renda − despesa), se ficou dentro ou acima do orçamento, totais de renda e despesa, onde mais estourou e o previsto sem lançamento."),
+                new("Contas em aberto (dívidas)", "Lista cada categoria com planejado e sem lançamento. Marque a caixa do que é dívida. O Conora mostra três totais: Vira dívida (marcado), Continua sobra (não marcado) e Dívidas em aberto (meses anteriores ainda não quitados). Em grupo, o em aberto já desconta o que a família lançou."),
+                new("Marcar dívida no fechamento", "Só o que você marcar vira dívida nova deste mês. O que ficar sem marca continua sobra e some dessa lista no próximo ciclo. Já registrado como dívida aparece marcado e bloqueado."),
+                new("O que acontece ao confirmar", "O mês trava: não entram lançamentos novos naquela competência. As dívidas marcadas ficam em aberto. A tela sugere Ver dívidas no Raio-X quando houver dívida nova ou em aberto."),
+                new("Fechar", "Pede confirmação. Depois do sim, lança o fechamento e as dívidas marcadas. Não dá para desfazer sem Reabrir."),
                 new("Mês fechado", "Por ora não há lançamento retroativo; reabra o mês se precisar corrigir."),
-                new("Reabrir", "Exige motivo; só quem fechou (dono) reabre."),
-                new("No grupo", "Cada pessoa fecha o próprio mês; a visão somada avisa se um ainda está aberto.")
+                new("Reabrir", "Exige motivo escrito; só quem fechou (dono) reabre. Ao reabrir, o mês volta a aceitar lançamentos."),
+                new("No grupo", "Cada pessoa fecha o próprio mês; a visão somada avisa se um ainda está aberto."),
+                new("Dia de fechamento", "Em Ritmo, o dia da competência em que o mês atual passa a poder fechar. Antes desse dia, o fechamento do mês corrente fica bloqueado."),
+                new("Por voz", "Com a voz ligada, diga ao Ian ou à Clara “feche o mês” e confirme com um sim. Eles abrem o fluxo; a marcação das dívidas nas Contas em aberto continua na tela — essa escolha é sua. “Feche o Conora” encerra o aplicativo — não fecha o mês.")
             ]),
 
         new("plano", "Plano e assinatura",
@@ -285,11 +349,16 @@ public sealed class HelpService
             ]),
 
         new("whatsapp", "WhatsApp",
-            "Lançamentos por mensagem, depois de vincular o número em Configurações. O link conora.com.br/app abre o aplicativo se ele estiver instalado neste celular. Se não estiver, abre no navegador.",
+            "Lançamentos por mensagem, depois de vincular o número em Configurações. Só a conversa que você inicia: o Conora não manda aviso proativo pelo WhatsApp. O link conora.com.br/app abre o aplicativo se ele estiver instalado neste celular.",
             [
-                new("Vínculo", "Em Configurações, informe o telefone deste celular e abra a conversa no aparelho."),
-                new("Confirmação", "A mensagem vira rascunho. O lançamento só entra quando você confirma."),
+                new("Como conectar", "Abra Configurações → WhatsApp → Abrir WhatsApp. A mensagem já abre pronta, com um código desta conta. Envie no aparelho. Quando o Conora receber, o número fica vinculado. Use Trocar número se precisar de outro celular."),
+                new("Vínculo", "Um número por conta. O vínculo é desta conta Conora; no grupo familiar cada um conecta o próprio WhatsApp."),
+                new("Como lançar por mensagem", "Com o número vinculado, escreva o lançamento na conversa (valor, descrição, conta). A mensagem vira rascunho. O lançamento só entra quando você confirma."),
+                new("Confirmação", "Revise o rascunho no app ou no fluxo de confirmação. Sem confirmação, nada é gravado."),
+                new("Avisos", "Mensagens proativas (mês com pendência, conta vencendo) vão por notificação push e pelos canais já existentes no app — não pelo WhatsApp."),
+                new("Desvincular", "Em Configurações → WhatsApp, desvincule o número. Confirme; o código antigo deixa de valer."),
                 new("Abrir o aplicativo", "O endereço conora.com.br/app abre o Conora instalado. Validar e-mail e redefinir senha continuam abrindo o aplicativo do mesmo jeito."),
+                new("Tutorial", "Vídeo WhatsApp na Central de ajuda, com o Ian mostrando a conexão.")
             ]),
 
         new("menu", "Menu e preferências",
@@ -309,16 +378,36 @@ public sealed class HelpService
         new("configuracoes", "Configurações",
             "Preferências de cada usuário. Abra pelo item Configurações no rodapé do menu lateral.",
             [
+                new("Ritmo", "Sessão com modo discreto, comunicação, reserva, dia de fechamento, alerta do orçamento, evolução das fotos do Ian e da Clara, jornada na tela inicial e voz."),
                 new("Modo discreto", "Desligado: mostra jornada e celebrações. Ligado: só números, sem celebrações."),
                 new("Autorizar recebimento de e-mails", "Na caixa Comunicação, em Ritmo. Ligado por padrão. Ligado: o sistema envia avisos e convites para o seu e-mail. Desligar grava opt-out. Religar remove só o opt-out seu — não apaga bloqueios por bounce ou reclamação do provedor."),
+                new("Autorizar WhatsApp", "Na caixa Comunicação: permite avisos e convites no número vinculado. Separado do vínculo do WhatsApp (sessão WhatsApp nesta mesma tela)."),
                 new("O que os e-mails cobrem", "Convites de grupo, avisos de vínculo aceito e outras mensagens transacionais do Conora. Layout com identidade visual do produto."),
                 new("Meta da reserva (meses)", "Quantos meses de despesas essenciais você mira na reserva (1 a 24; padrão 6)."),
                 new("Dia de fechamento do mês", "Dia da competência (1 a 31) em que você costuma fechar o mês. Separado do dia de fechamento do cartão."),
+                new("Alerta de atenção do orçamento", "Percentual em que a conta do orçamento entra em atenção (amarelo). Em 100% é limite; acima é estourou."),
+                new("Evolução das fotos do Ian e da Clara", "Ligado: foto e voz seguem os marcos. Desligado: ficam nos 30 anos."),
+                new("Voz no Conora", "Caixa em Ritmo. Desligada por padrão. Ligada: arco de voz no Início e conversa com o Ian ou a Clara. Desligada: sem microfone; o retrato continua."),
+                new("Confirmar lançamento por voz", "Só aparece com a voz ligada. Ligado: o personagem pede um sim antes de gravar o lançamento falado. Desligado: grava direto depois de entender o pedido."),
+                new("Jornada na tela inicial", "Mostrar ou fechar a Jornada Raio X no Início. Fechar tira de todos os aparelhos da conta."),
                 new("Retrospectiva", "Incluir ou não valores absolutos (além de percentuais e marcos) na retrospectiva."),
+                new("WhatsApp", "Sessão própria nesta tela: conectar ou desvincular o número para lançar por mensagem."),
                 new("Salvar / Cancelar", "Só grava ao tocar Salvar. Cancelar descarta o rascunho e volta ao último estado salvo."),
                 new("Conta", "Atalhos para Plano e Perfil; exportar dados (LGPD) ou excluir a conta."),
                 new("Nome de exibição", "Como você aparece no grupo e nos avisos — edite em Perfil."),
-                new("Tema", "Troque em Configurações indiretamente pelo menu da conta → Temas (fica neste aparelho).")
+                new("Tema", "Troque pelo menu da conta → Temas (fica neste aparelho).")
+            ]),
+
+        new("ian", "Ian e Clara (voz)",
+            "Companheiros de voz. Ligam e desligam em Configurações → Ritmo. Só falam da sua conta Conora e usam esta Central de ajuda para explicar o caminho nas telas.",
+            [
+                new("Como ligar", "Configurações → Ritmo → ligue a voz. Salve. No Início aparece o arco de voz."),
+                new("Como chamar", "Escolha Ian ou Clara no Início. Fale o nome ou toque no rosto. Depois diga o pedido. Sem o nome (e sem toque), a fala da sala não vira comando."),
+                new("O que pedir", "Abrir uma tela, lançar, registrar orçamento, perguntar saldo/renda/despesa/previsto, perguntar como fazer algo no app, fechar o mês (com sim), repetir ou desfazer o último lançamento por voz (com sim), convidar o cônjuge pelo e-mail (com sim), fechar o Conora."),
+                new("Só a sua conta", "Números e lançamentos saem só desta conta. No grupo, a visão Família que você já vê na tela. Eles não perguntam sobre outra pessoa nem sobre assunto que o Conora não guarda."),
+                new("Sua parte", "Eles ajudam a fazer e a lembrar o caminho. Cadastrar, lançar, marcar dívida no fechamento e confirmar o sim continuam sendo seus."),
+                new("Como fazer", "A resposta de “como faço” sai dos módulos desta Central de ajuda. Quando couber, eles abrem a tela."),
+                new("Desligar", "Configurações → Ritmo → desligue a voz. O microfone some. O retrato e a evolução das fotos continuam nas caixas próprias.")
             ]),
 
         new("familia-primeiro", "Família-primeiro (visão consolidada)",
