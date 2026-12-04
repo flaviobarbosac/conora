@@ -64,17 +64,21 @@ public sealed partial class ReceiptReader
                        "boleto", "fatura_conta", "nota_servico", "recibo", "outro", "nao_e_documento"]
             },
             "paid": { "type": ["boolean", "null"] },
-            "merchantName": { "type": ["string", "null"] },
-            "merchantCnpj": { "type": ["string", "null"] },
-            "amountText": { "type": ["string", "null"] },
-            "amount": { "type": ["number", "null"] },
-            "dateText": { "type": ["string", "null"] },
-            "date": { "type": ["string", "null"] },
+            "merchantName": { "type": ["string", "null"], "description": "Nome de quem recebeu, como impresso." },
+            "merchantCnpj": { "type": ["string", "null"], "description": "CNPJ de quem recebeu, 14 dígitos, ou null." },
+            "amountText": { "type": ["string", "null"], "description": "Valor final exatamente como impresso, por exemplo 1.250,00." },
+            "amount": { "type": ["number", "null"], "description": "O mesmo valor final, com ponto decimal." },
+            "dateText": { "type": ["string", "null"], "description": "Data da compra ou do vencimento, como impressa." },
+            "date": { "type": ["string", "null"], "description": "A mesma data em yyyy-MM-dd. No Brasil o dia vem antes do mês." },
             "paymentCode": { "type": ["string", "null"] },
+            "printed": {
+              "type": ["string", "null"],
+              "description": "Linhas impressas do nome de quem recebeu, do CNPJ, do valor final e da data, copiadas como estão. Sem lista de itens e sem chave de acesso."
+            },
             "legibility": { "type": "string", "enum": ["boa", "parcial", "ruim"] }
           },
           "required": ["documentType", "paid", "merchantName", "merchantCnpj", "amountText", "amount",
-                       "dateText", "date", "paymentCode", "legibility"]
+                       "dateText", "date", "paymentCode", "printed", "legibility"]
         }
         """;
 
@@ -217,7 +221,7 @@ public sealed partial class ReceiptReader
         JsonDocument doc;
         try
         {
-            doc = JsonDocument.Parse(json);
+            doc = JsonDocument.Parse(UnwrapJson(json));
         }
         catch (JsonException)
         {
@@ -227,8 +231,17 @@ public sealed partial class ReceiptReader
         using (doc)
         {
             var root = doc.RootElement;
+            if (root.ValueKind == JsonValueKind.Array)
+            {
+                if (root.GetArrayLength() == 0 || root[0].ValueKind != JsonValueKind.Object)
+                    return Empty(ReceiptReadOutcome.Partial, "answer is not an object");
+                root = root[0];
+            }
+
             if (root.ValueKind != JsonValueKind.Object)
                 return Empty(ReceiptReadOutcome.Partial, "answer is not an object");
+
+            root = NestedPayload(root);
 
             var type = Text(root, "documentType");
             bool? paid = root.TryGetProperty("paid", out var p)
@@ -248,10 +261,10 @@ public sealed partial class ReceiptReader
                 _ => null
             };
 
-            var name = CleanName(Text(root, "merchantName"));
+            var name = CleanName(Text(root, "merchantName", "nome", "name", "beneficiario"));
 
             string? cnpj = null;
-            var reported = Text(root, "merchantCnpj");
+            var reported = Text(root, "merchantCnpj", "cnpj");
             if (!string.IsNullOrWhiteSpace(reported))
             {
                 if (BrazilianCnpj.TryNormalize(reported, out var normalized))
@@ -260,9 +273,18 @@ public sealed partial class ReceiptReader
                     cnpj = extracted;
             }
 
-            var code = Text(root, "paymentCode");
+            var code = Text(root, "paymentCode", "linhaDigitavel");
             var amount = PickAmount(root, paid, code);
             var date = PickDate(root, paid, today);
+
+            // The structured fields are often null on a photo a person can still read.
+            // The lines copied as printed are the fallback, checked the same way.
+            var transcript = Text(root, "printed", "rawText", "texto");
+            name ??= NameFromPrinted(transcript);
+            if (cnpj is null)
+                cnpj = CnpjFromPrinted(transcript);
+            amount ??= AmountFromPrinted(transcript);
+            date ??= DateFromPrinted(transcript, paid, today);
 
             return new ReceiptReading(
                 ReceiptReadOutcome.Partial,
@@ -284,16 +306,23 @@ public sealed partial class ReceiptReader
     private static decimal? PickAmount(JsonElement root, bool? paid, string? paymentCode)
     {
         decimal? number = null;
-        if (root.TryGetProperty("amount", out var a))
+        foreach (var a in Elements(root, "amount", "valor", "value"))
         {
             if (a.ValueKind == JsonValueKind.Number && a.TryGetDecimal(out var parsed))
+            {
                 number = parsed;
-            else if (a.ValueKind == JsonValueKind.String)
-                number = ParseMoney(a.GetString());
+                break;
+            }
+
+            if (a.ValueKind == JsonValueKind.String && ParseMoney(a.GetString()) is decimal fromText)
+            {
+                number = fromText;
+                break;
+            }
         }
 
         // The amount as printed wins: converting "1.250,00" by hand is safer than trusting the model's number.
-        var printed = ParseMoney(Text(root, "amountText"));
+        var printed = ParseMoney(Text(root, "amountText", "valorTexto"));
         var amount = printed ?? number;
 
         // A bill to pay carries its amount inside the payment code. A paid receipt does not:
@@ -306,18 +335,22 @@ public sealed partial class ReceiptReader
 
     private static DateOnly? PickDate(JsonElement root, bool? paid, DateOnly today)
     {
-        var iso = ParseDate(Text(root, "date"));
-        var printed = ParseDate(Text(root, "dateText"));
-
-        // A purchase cannot be in the future; a bill can fall due later.
-        var latest = paid == false ? today.AddYears(2) : today.AddDays(1);
-        var earliest = today.AddYears(-10);
-        bool Plausible(DateOnly? d) => d is DateOnly value && value >= earliest && value <= latest;
+        var iso = ParseDate(Text(root, "date", "data"));
+        var printed = ParseDate(Text(root, "dateText", "dataTexto"));
 
         // The printed date is read day first, as it is written in Brazil.
-        if (Plausible(printed))
+        if (PlausibleDate(printed, paid, today))
             return printed;
-        return Plausible(iso) ? iso : null;
+        return PlausibleDate(iso, paid, today) ? iso : null;
+    }
+
+    /// <summary>A purchase cannot be in the future; a bill can fall due later.</summary>
+    private static bool PlausibleDate(DateOnly? date, bool? paid, DateOnly today)
+    {
+        if (date is not DateOnly value)
+            return false;
+        var latest = paid == false ? today.AddYears(2) : today.AddDays(1);
+        return value >= today.AddYears(-10) && value <= latest;
     }
 
     /// <summary>Reads "1.250,00", "R$ 23,90", "1250.00" and "23.9". Null when it is not an amount.</summary>
@@ -412,17 +445,196 @@ public sealed partial class ReceiptReader
         return clean.Length > 120 ? clean[..120] : clean;
     }
 
-    /// <summary>Text of a property whatever JSON type the model used for it.</summary>
-    private static string? Text(JsonElement root, string property)
+    /// <summary>Text of the first property that has some, whatever JSON type the model used.</summary>
+    private static string? Text(JsonElement root, params string[] names)
     {
-        if (!root.TryGetProperty(property, out var value))
-            return null;
-        return value.ValueKind switch
+        foreach (var value in Elements(root, names))
         {
-            JsonValueKind.String => value.GetString(),
-            JsonValueKind.Number => value.GetRawText(),
-            _ => null
-        };
+            var text = value.ValueKind switch
+            {
+                JsonValueKind.String => value.GetString(),
+                JsonValueKind.Number => value.GetRawText(),
+                _ => null
+            };
+            if (!string.IsNullOrWhiteSpace(text) && !text.Equals("null", StringComparison.OrdinalIgnoreCase))
+                return text;
+        }
+
+        return null;
+    }
+
+    private static IEnumerable<JsonElement> Elements(JsonElement root, params string[] names)
+    {
+        if (root.ValueKind != JsonValueKind.Object)
+            yield break;
+
+        var yielded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in names)
+        {
+            if (!root.TryGetProperty(name, out var value))
+                continue;
+            yielded.Add(name);
+            yield return value;
+        }
+
+        foreach (var prop in root.EnumerateObject())
+        {
+            if (yielded.Contains(prop.Name))
+                continue;
+            foreach (var name in names)
+            {
+                if (!prop.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                yielded.Add(prop.Name);
+                yield return prop.Value;
+                break;
+            }
+        }
+    }
+
+    /// <summary>Drops a markdown fence or a sentence wrapped around the JSON object.</summary>
+    internal static string UnwrapJson(string json)
+    {
+        var text = json.Trim().TrimStart('\uFEFF');
+        if (text.StartsWith("```", StringComparison.Ordinal))
+        {
+            var start = text.IndexOf('\n');
+            var end = text.LastIndexOf("```", StringComparison.Ordinal);
+            if (start >= 0 && end > start)
+                text = text[(start + 1)..end].Trim();
+        }
+
+        var open = text.IndexOf('{');
+        var close = text.LastIndexOf('}');
+        if (open > 0 && close > open)
+            text = text[open..(close + 1)];
+        return text;
+    }
+
+    /// <summary>Uses the only nested object when the model wrapped the receipt one level down.</summary>
+    private static JsonElement NestedPayload(JsonElement root)
+    {
+        if (Text(root, "merchantName", "nome", "merchantCnpj", "cnpj", "amount", "valor", "amountText",
+                "date", "data", "dateText", "printed", "rawText") is not null)
+            return root;
+
+        JsonElement? nested = null;
+        var objects = 0;
+        foreach (var prop in root.EnumerateObject())
+        {
+            if (prop.Value.ValueKind != JsonValueKind.Object)
+                continue;
+            objects++;
+            nested = prop.Value;
+        }
+
+        return objects == 1 && nested is JsonElement payload ? payload : root;
+    }
+
+    private static string? NameFromPrinted(string? printed)
+    {
+        foreach (var line in Lines(printed))
+        {
+            if (line.Length < 3 || line.Count(char.IsLetter) < 3)
+                continue;
+            if (ParseDate(line) is not null && line.Count(char.IsLetter) <= 4)
+                continue;
+            var upper = line.ToUpperInvariant();
+            if (upper.Contains("CNPJ", StringComparison.Ordinal)
+                || upper.Contains("CPF", StringComparison.Ordinal)
+                || upper.Contains("VALOR", StringComparison.Ordinal)
+                || upper.Contains("TOTAL", StringComparison.Ordinal)
+                || upper.Contains("DATA", StringComparison.Ordinal)
+                || upper.Contains("EMISS", StringComparison.Ordinal)
+                || upper.Contains("PAGAMENTO", StringComparison.Ordinal)
+                || upper.Contains("VENC", StringComparison.Ordinal)
+                || upper.Contains("NFC", StringComparison.Ordinal)
+                || upper.Contains("CUPOM", StringComparison.Ordinal)
+                || upper.Contains("VIA ", StringComparison.Ordinal)
+                || upper.Contains("DOCUMENTO", StringComparison.Ordinal))
+                continue;
+            return CleanName(line);
+        }
+
+        return null;
+    }
+
+    private static string? CnpjFromPrinted(string? printed)
+    {
+        foreach (var line in Lines(printed))
+        {
+            if (line.Contains("CNPJ", StringComparison.OrdinalIgnoreCase)
+                && BrazilianCnpj.TryExtract(line, out var cnpj))
+                return cnpj;
+        }
+
+        return null;
+    }
+
+    private static decimal? AmountFromPrinted(string? printed)
+    {
+        decimal? best = null;
+        var bestScore = 0;
+        foreach (var line in Lines(printed))
+        {
+            var upper = line.ToUpperInvariant();
+            var score = 0;
+            if (upper.Contains("VALOR A PAGAR", StringComparison.Ordinal)
+                || upper.Contains("TOTAL A PAGAR", StringComparison.Ordinal)
+                || upper.Contains("VALOR PAGO", StringComparison.Ordinal))
+                score = 3;
+            else if (upper.Contains("VALOR:", StringComparison.Ordinal) || upper.StartsWith("VALOR ", StringComparison.Ordinal))
+                score = 2;
+            else if (upper.Contains("TOTAL", StringComparison.Ordinal)
+                     && !upper.Contains("ITENS", StringComparison.Ordinal)
+                     && !upper.Contains("TRIBUT", StringComparison.Ordinal))
+                score = 1;
+            if (score == 0 || score < bestScore)
+                continue;
+
+            var money = ParseMoney(line);
+            if (money is > 0 and <= MaxAmount)
+            {
+                best = decimal.Round(money.Value, 2);
+                bestScore = score;
+            }
+        }
+
+        return best;
+    }
+
+    private static DateOnly? DateFromPrinted(string? printed, bool? paid, DateOnly today)
+    {
+        DateOnly? fallback = null;
+        foreach (var line in Lines(printed))
+        {
+            var parsed = ParseDate(line);
+            if (!PlausibleDate(parsed, paid, today))
+                continue;
+            var upper = line.ToUpperInvariant();
+            var labeled = upper.Contains("DATA", StringComparison.Ordinal)
+                          || upper.Contains("EMISS", StringComparison.Ordinal)
+                          || upper.Contains("PAGAMENTO", StringComparison.Ordinal)
+                          || upper.Contains("VENC", StringComparison.Ordinal)
+                          || upper.Contains("NFC", StringComparison.Ordinal);
+            if (labeled)
+                return parsed;
+            fallback ??= parsed;
+        }
+
+        return fallback;
+    }
+
+    private static IEnumerable<string> Lines(string? printed)
+    {
+        if (string.IsNullOrWhiteSpace(printed))
+            yield break;
+        foreach (var raw in printed.Split('\n', '\r'))
+        {
+            var line = raw.Trim();
+            if (line.Length > 0)
+                yield return line;
+        }
     }
 
     private static ReceiptReading Empty(ReceiptReadOutcome outcome, string? detail)
@@ -487,6 +699,15 @@ public sealed partial class ReceiptReader
         No comprovante de pagamento é a data do pagamento, não o vencimento.
         date: a mesma data em yyyy-MM-dd. No Brasil o dia vem antes do mês: 03/12/2026 é 3 de dezembro.
         Ano com dois dígitos é 20xx.
+
+        printed: copie, uma linha por campo, o nome de quem recebeu, o CNPJ, o valor final e a data,
+        exatamente como estão impressos. Exemplo:
+        PADARIA PAO DOURADO
+        CNPJ: 11.222.333/0001-81
+        VALOR PAGO R$ 23,90
+        28/11/2026 07:41
+        Sem a lista de itens, sem a chave de acesso da NFC-e e sem a linha digitável.
+        Se um campo estruturado ficar null, printed ainda traz a linha correspondente.
 
         paymentCode: só para boleto e fatura ainda a pagar: a linha digitável ou o código de barras inteiro,
         só com os dígitos. Nos outros documentos, null. A chave de acesso da NFC-e não é paymentCode.

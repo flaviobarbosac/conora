@@ -108,7 +108,7 @@ internal static class ReceiptImagePrep
         var height = Math.Max(1, (int)Math.Round(source.Height * scale));
         return source.Resize(
             new SKImageInfo(width, height),
-            new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+            new SKSamplingOptions(SKCubicResampler.Mitchell));
     }
 
     private static byte[] Encode(SKBitmap bitmap)

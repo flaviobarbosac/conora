@@ -222,13 +222,23 @@ public sealed class ReceiptIntakeService
 
         EnsureConfirmable(intake);
 
+        if (intake.SupplierId is null
+            && !string.IsNullOrWhiteSpace(intake.ProposedCategoryCode)
+            && !string.IsNullOrWhiteSpace(intake.ExtractedCnpj)
+            && BrazilianCnpj.TryNormalize(intake.ExtractedCnpj, out _))
+        {
+            var supplier = await EnsureSupplierAsync(intake, ct);
+            intake.AttachSupplier(supplier.Id, intake.ProposedCategoryCode);
+        }
+
         var amount = request.Amount ?? intake.ExtractedAmount
                      ?? throw new ValidationException("amount", "Informe o valor do lançamento.");
         var occurredAt = request.OccurredAt ?? intake.ExtractedOccurredAt
                          ?? throw new ValidationException("occurredAt", "Informe a data.");
-        var description = string.IsNullOrWhiteSpace(request.Description)
-            ? intake.ExtractedName
-            : request.Description.Trim();
+        var requestedName = request.Description?.Trim();
+        var description = IsPlaceholderDescription(requestedName)
+            ? intake.ExtractedName?.Trim()
+            : requestedName;
         if (string.IsNullOrWhiteSpace(description))
             throw new ValidationException("description", "Informe o fornecedor.");
 
@@ -576,6 +586,20 @@ public sealed class ReceiptIntakeService
         {
             _logger.LogWarning(ex, "Auto-persist skipped for intake {Id}", intake.Id);
         }
+    }
+
+    /// <summary>The camera names the file "recibo". That is not the supplier.</summary>
+    private static bool IsPlaceholderDescription(string? description)
+    {
+        if (string.IsNullOrWhiteSpace(description))
+            return true;
+        var stem = Path.GetFileNameWithoutExtension(description.Trim());
+        return stem.Equals("recibo", StringComparison.OrdinalIgnoreCase)
+               || stem.Equals("foto", StringComparison.OrdinalIgnoreCase)
+               || stem.Equals("imagem", StringComparison.OrdinalIgnoreCase)
+               || stem.Equals("image", StringComparison.OrdinalIgnoreCase)
+               || stem.Equals("img", StringComparison.OrdinalIgnoreCase)
+               || stem.Equals("photo", StringComparison.OrdinalIgnoreCase);
     }
 
     private static void EnsureConfirmable(ReceiptIntake intake)
