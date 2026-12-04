@@ -79,6 +79,14 @@ public static class WhatsAppInbound
                             continue;
                         }
 
+                        // A photo or PDF sent "as a document" is still a receipt to read.
+                        if (type == "document" && IsReadableDocument(message)
+                            && TryMediaId(message, "document", out var documentId))
+                        {
+                            list.Add(new Message(from, Kind.Image, null, documentId));
+                            continue;
+                        }
+
                         var audioProperty = type == "voice" ? "voice" : type == "audio" ? "audio" : null;
                         if (audioProperty is not null && TryMediaId(message, audioProperty, out var audioId))
                         {
@@ -302,6 +310,16 @@ public static class WhatsAppInbound
 
     private static string MoneyRounded(decimal value, CultureInfo culture)
         => $"R$ {Math.Round(value, MidpointRounding.AwayFromZero).ToString("N0", culture)}";
+
+    private static bool IsReadableDocument(JsonElement message)
+    {
+        if (!message.TryGetProperty("document", out var document)
+            || !document.TryGetProperty("mime_type", out var mimeEl))
+            return false;
+        var mime = mimeEl.GetString() ?? "";
+        return mime.StartsWith("image/", StringComparison.OrdinalIgnoreCase)
+               || mime.StartsWith("application/pdf", StringComparison.OrdinalIgnoreCase);
+    }
 
     private static bool TryMediaId(JsonElement message, string propertyName, out string mediaId)
     {

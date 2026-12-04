@@ -61,6 +61,7 @@ public static class DependencyInjection
         services.AddScoped<PushNotificationService>();
         services.AddScoped<BudgetAttentionNotifier>();
         services.AddScoped<BillsDueTodayService>();
+        services.AddScoped<ReceiptReader>();
         services.AddScoped<ReceiptIntakeService>();
         services.Configure<SesFeedbackOptions>(configuration.GetSection(SesFeedbackOptions.SectionName));
         services.AddSingleton<SnsMessageVerifier>();

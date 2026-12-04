@@ -19,6 +19,8 @@ services:
     volumes:
       # Store billing keys written by generate-env.sh (App Store .p8, Google Play service account).
       - ./secrets:/run/secrets:ro
+      # Receipt photos being read. Shared with the worker, which finishes a reading the API left open.
+      - conora-receipts:/var/lib/conora/receipts
     expose:
       - "8080"
 
@@ -28,6 +30,8 @@ services:
     restart: on-failure:10
     logging: *default-logging
     env_file: .env.app
+    volumes:
+      - conora-receipts:/var/lib/conora/receipts
 
   caddy:
     image: caddy:2-alpine
@@ -45,5 +49,6 @@ services:
       - caddy-config:/config
 
 volumes:
+  conora-receipts:
   caddy-data:
   caddy-config:

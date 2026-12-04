@@ -23,6 +23,8 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 
 COPY --chown=$APP_UID:$APP_UID --from=build /app/publish .
+# Receipt photos wait here to be read. API and worker mount the same volume on this path.
+RUN mkdir -p /var/lib/conora/receipts && chown $APP_UID:$APP_UID /var/lib/conora/receipts
 USER $APP_UID
 
 ENV ASPNETCORE_URLS=http://+:8080
