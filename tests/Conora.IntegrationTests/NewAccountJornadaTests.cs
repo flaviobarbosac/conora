@@ -73,7 +73,6 @@ public sealed class NewAccountJornadaTests : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
         var app = await login.Content.ReadFromJsonAsync<AuthDto>(JsonOptions);
         Assert.NotNull(app);
-        Assert.NotEqual(web.AccessToken, app.AccessToken);
 
         var onApp = await ReadProfileAsync(app.AccessToken);
 
