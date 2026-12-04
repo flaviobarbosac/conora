@@ -42,6 +42,89 @@ public class ReceiptReadingTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Readable_photo_is_stored_on_the_expense_with_name_cnpj_amount_and_date()
+    {
+        // The model left the structured fields empty and only copied the print.
+        const string json = """
+            {"documentType":"cupom_fiscal","paid":true,"merchantName":null,"merchantCnpj":null,
+             "amountText":null,"amount":null,"dateText":null,"date":null,"paymentCode":null,
+             "printed":"MERCADO DO LESTE\nCNPJ: 45.678.901/0001-75\nVALOR PAGO R$ 23,90\n01/12/2026 07:41",
+             "legibility":"parcial"}
+            """;
+        var client = await ClientAsync(new ScriptedGemini(json), "862.883.667-57");
+
+        var intake = await UploadAndWaitAsync(client, Jpeg, "image/jpeg");
+        Assert.Equal("MERCADO DO LESTE", intake.GetProperty("extractedName").GetString());
+        Assert.Equal("45678901000175", intake.GetProperty("extractedCnpj").GetString());
+        Assert.Equal(23.90m, intake.GetProperty("extractedAmount").GetDecimal());
+        Assert.StartsWith("2026-12-01", intake.GetProperty("extractedOccurredAt").GetString());
+        Assert.Equal(0, intake.GetProperty("missingRequired").GetArrayLength());
+
+        // The chart is created when onboarding finishes. A new signup has no categories yet.
+        using (var profile = await client.PutAsJsonAsync("/family/profile", new
+        {
+            Name = "Ana",
+            Phone = "27999999999",
+            Cep = "29000-000",
+            Logradouro = "Rua A",
+            Numero = "S/N",
+            Bairro = "Centro",
+            Municipio = "Vitória",
+            Uf = "ES"
+        }))
+        {
+            Assert.True(profile.IsSuccessStatusCode, await profile.Content.ReadAsStringAsync());
+        }
+
+        using (var onboarded = await client.PostAsync("/family/onboarding/complete", null))
+        {
+            Assert.True(onboarded.IsSuccessStatusCode, await onboarded.Content.ReadAsStringAsync());
+        }
+
+        var categories = await client.GetFromJsonAsync<JsonElement>("/receipts/categories");
+        string? code = null;
+        foreach (var category in categories.EnumerateArray())
+        {
+            if (category.GetProperty("code").GetString() is { Length: > 0 } value)
+            {
+                code = value;
+                break;
+            }
+        }
+
+        Assert.False(string.IsNullOrWhiteSpace(code));
+        var id = intake.GetProperty("id").GetGuid();
+        using (var classified = await client.PostAsJsonAsync($"/receipts/{id}/classify", new { categoryCode = code }))
+        {
+            var body = await classified.Content.ReadAsStringAsync();
+            Assert.True(classified.IsSuccessStatusCode, body);
+        }
+
+        using var accountResponse = await client.PostAsJsonAsync("/accounts", new { Name = "Conta", Kind = 1 });
+        var accountBody = await accountResponse.Content.ReadAsStringAsync();
+        Assert.True(accountResponse.StatusCode == HttpStatusCode.Created, accountBody);
+        var accountId = JsonDocument.Parse(accountBody).RootElement.GetProperty("id").GetGuid();
+
+        // "recibo" is the camera file name. The lançamento must keep the supplier, not the file.
+        using var confirmed = await client.PostAsJsonAsync($"/receipts/{id}/confirm", new
+        {
+            accountId,
+            description = "recibo"
+        });
+        var confirmedBody = await confirmed.Content.ReadAsStringAsync();
+        Assert.True(confirmed.IsSuccessStatusCode, confirmedBody);
+        var entry = JsonDocument.Parse(confirmedBody).RootElement;
+        Assert.Equal("MERCADO DO LESTE", entry.GetProperty("description").GetString());
+        Assert.Equal(23.90m, entry.GetProperty("amount").GetDecimal());
+        Assert.StartsWith("2026-12-01", entry.GetProperty("occurredAt").GetString());
+
+        var saved = await client.GetFromJsonAsync<JsonElement>($"/receipts/{id}");
+        Assert.Equal("Confirmed", saved.GetProperty("status").GetString());
+        Assert.Equal("45678901000175", saved.GetProperty("extractedCnpj").GetString());
+        Assert.NotEqual(JsonValueKind.Null, saved.GetProperty("supplierId").ValueKind);
+    }
+
+    [Fact]
     public async Task Reader_outage_fails_the_photo_with_a_message_that_does_not_blame_it()
     {
         var gemini = new ScriptedGemini(null);

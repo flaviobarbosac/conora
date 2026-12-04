@@ -72,7 +72,7 @@ public static class ConoraEmailCatalog
                 ["Cada lançamento que você faz aparece no Raio-X. É a tela para olhar o mês, sem somar na mão."],
                 [
                     new EmailStep("Abra o Raio-X", "O menu leva direto para essa tela."),
-                    new EmailStep("Veja a renda e a despesa", "As duas pizzas mostram o detalhe do mês."),
+                    new EmailStep("Veja a renda e a despesa", "O detalhe do mês."),
                     new EmailStep("Olhe o que sobrou", "O saldo do mês fica na mesma tela."),
                 ],
                 "Abrir o Raio-X",

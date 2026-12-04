@@ -119,7 +119,10 @@ public sealed class GeminiClient : IGeminiClient
                 responseMimeType = "application/json",
                 responseJsonSchema = JsonNode.Parse(request.JsonSchema),
                 temperature = 0,
-                mediaResolution = "MEDIA_RESOLUTION_HIGH"
+                maxOutputTokens = 2048,
+                mediaResolution = "MEDIA_RESOLUTION_HIGH",
+                // A long thought eats the answer and the photo comes back with every field empty.
+                thinkingConfig = new { thinkingLevel = "MINIMAL" }
             }
         };
     }
@@ -192,33 +195,57 @@ public sealed class GeminiClient : IGeminiClient
         var candidate = candidates[0];
         var finish = candidate.TryGetProperty("finishReason", out var f) ? f.GetString() : null;
         var answer = new StringBuilder();
+        var thought = new StringBuilder();
         if (candidate.TryGetProperty("content", out var content)
             && content.TryGetProperty("parts", out var parts)
             && parts.ValueKind == JsonValueKind.Array)
         {
             foreach (var part in parts.EnumerateArray())
             {
-                if (part.TryGetProperty("thought", out var thought) && thought.ValueKind == JsonValueKind.True)
+                if (!part.TryGetProperty("text", out var text) || text.ValueKind != JsonValueKind.String)
                     continue;
-                if (part.TryGetProperty("text", out var text) && text.ValueKind == JsonValueKind.String)
-                    answer.Append(text.GetString());
+                var target = part.TryGetProperty("thought", out var thoughtFlag) && thoughtFlag.ValueKind == JsonValueKind.True
+                    ? thought
+                    : answer;
+                target.Append(text.GetString());
             }
         }
 
-        if (answer.Length == 0)
+        // The visible answer wins. A thought is used only when it is the JSON itself:
+        // some models park the structured object there and leave the answer empty.
+        var chosen = answer.Length > 0 ? answer.ToString() : CompleteJson(thought.ToString());
+        if (string.IsNullOrWhiteSpace(chosen))
         {
             why = $"empty answer, finish {finish ?? "unknown"}";
             return null;
         }
 
         // A cut answer is not valid JSON; treat it as no answer so the next model gets a chance.
-        if (finish is "MAX_TOKENS")
+        if (finish is "MAX_TOKENS" && CompleteJson(chosen) is null)
         {
             why = "answer cut by token limit";
             return null;
         }
 
-        return answer.ToString();
+        return chosen;
+    }
+
+    /// <summary>The text when it is one complete JSON object, otherwise null.</summary>
+    private static string? CompleteJson(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return null;
+        var trimmed = text.Trim();
+        if (trimmed.StartsWith("```", StringComparison.Ordinal))
+        {
+            var start = trimmed.IndexOf('\n');
+            var end = trimmed.LastIndexOf("```", StringComparison.Ordinal);
+            if (start < 0 || end <= start)
+                return null;
+            trimmed = trimmed[(start + 1)..end].Trim();
+        }
+
+        return trimmed.StartsWith('{') && trimmed.EndsWith('}') ? trimmed : null;
     }
 
     private static string ErrorMessage(string body)

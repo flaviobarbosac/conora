@@ -89,6 +89,22 @@ public class GeminiDocumentReadTests
     }
 
     [Fact]
+    public async Task Json_left_only_in_the_thought_is_still_the_answer()
+    {
+        const string body = """
+            {"candidates":[{"finishReason":"STOP","content":{"parts":[
+              {"thought":true,"text":"{\"merchantName\":\"Padaria\",\"amount\":23.9}"}]}}]}
+            """;
+        var http = new Script((HttpStatusCode.OK, body));
+
+        var reading = await Client(http).ReadDocumentAsync(Request("m"), CancellationToken.None);
+
+        Assert.Equal(GeminiReadStatus.Ok, reading.Status);
+        Assert.Contains("Padaria", reading.Json);
+        Assert.Contains("23.9", reading.Json);
+    }
+
+    [Fact]
     public async Task Blocked_or_empty_answer_is_rejected_after_trying_the_other_model()
     {
         var http = new Script(
@@ -114,6 +130,7 @@ public class GeminiDocumentReadTests
         using var sent = JsonDocument.Parse(http.Bodies[0]);
         var config = sent.RootElement.GetProperty("generationConfig");
         Assert.Equal("application/json", config.GetProperty("responseMimeType").GetString());
+        Assert.Equal("MINIMAL", config.GetProperty("thinkingConfig").GetProperty("thinkingLevel").GetString());
         Assert.Equal("a", config.GetProperty("responseJsonSchema").GetProperty("required")[0].GetString());
         var parts = sent.RootElement.GetProperty("contents")[0].GetProperty("parts");
         Assert.Equal("MEDIA_RESOLUTION_ULTRA_HIGH",
