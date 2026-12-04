@@ -1,5 +1,8 @@
+using System.Diagnostics;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Conora.Domain.Ports;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -9,7 +12,11 @@ namespace Conora.Infrastructure.Ai;
 /// <summary>Server-side Gemini REST client. Without <c>Gemini:ApiKey</c> it reports itself as not configured.</summary>
 public sealed class GeminiClient : IGeminiClient
 {
-    private const string DefaultModel = "gemini-2.5-flash";
+    // gemini-2.5-flash was retired on 2026-12-01; this is the replacement Google names for it.
+    private const string DefaultModel = "gemini-3.5-flash-lite";
+    private const int AttemptsPerModel = 2;
+    private static readonly TimeSpan AttemptTimeout = TimeSpan.FromSeconds(40);
+    private static readonly TimeSpan ReadBudget = TimeSpan.FromSeconds(75);
 
     private readonly HttpClient _http;
     private readonly string? _apiKey;
@@ -37,39 +44,214 @@ public sealed class GeminiClient : IGeminiClient
         return SendAsync(body, ct);
     }
 
-    public Task<string?> GenerateJsonFromImageAsync(
-        string systemInstruction,
-        string userPrompt,
-        ReadOnlyMemory<byte> imageBytes,
-        string mimeType,
-        CancellationToken ct)
+    public async Task<GeminiDocumentReading> ReadDocumentAsync(GeminiDocumentRequest request, CancellationToken ct)
     {
-        var body = new
+        var clock = Stopwatch.StartNew();
+        if (!IsConfigured)
+            return new GeminiDocumentReading(GeminiReadStatus.NotConfigured, null, null, 0, null, "no api key", 0);
+
+        var body = DocumentBody(request);
+        var attempts = 0;
+        int? lastStatus = null;
+        string? lastDetail = null;
+        var rejected = false;
+
+        foreach (var model in request.Models.Where(m => !string.IsNullOrWhiteSpace(m)).Distinct())
         {
-            systemInstruction = new { parts = new[] { new { text = systemInstruction } } },
-            contents = new[]
+            for (var attempt = 1; attempt <= AttemptsPerModel; attempt++)
             {
-                new
+                if (clock.Elapsed > ReadBudget)
+                    break;
+
+                attempts++;
+                var result = await TryReadAsync(model, body, ct);
+                lastStatus = result.HttpStatus ?? lastStatus;
+                lastDetail = $"{model}: {result.Detail}";
+
+                if (result.Json is not null)
                 {
-                    role = "user",
-                    parts = new object[]
-                    {
-                        new { text = userPrompt },
-                        new
-                        {
-                            inline_data = new
-                            {
-                                mime_type = string.IsNullOrWhiteSpace(mimeType) ? "image/jpeg" : mimeType,
-                                data = Convert.ToBase64String(imageBytes.Span)
-                            }
-                        }
-                    }
+                    return new GeminiDocumentReading(
+                        GeminiReadStatus.Ok, result.Json, model, attempts, result.HttpStatus, null, clock.ElapsedMilliseconds);
                 }
-            },
-            generationConfig = new { responseMimeType = "application/json", temperature = 0.1 }
-        };
-        return SendAsync(body, ct);
+
+                _logger.LogWarning(
+                    "Gemini document read failed on {Model} (attempt {Attempt}): {Detail}", model, attempt, result.Detail);
+
+                if (result.Fatal)
+                {
+                    return new GeminiDocumentReading(
+                        GeminiReadStatus.Unavailable, null, model, attempts, lastStatus, lastDetail, clock.ElapsedMilliseconds);
+                }
+
+                rejected |= result.Rejected;
+                if (!result.Transient)
+                    break;
+
+                if (attempt < AttemptsPerModel)
+                    await Task.Delay(TimeSpan.FromSeconds(1.5 * attempt), ct);
+            }
+        }
+
+        var status = rejected ? GeminiReadStatus.Rejected : GeminiReadStatus.Unavailable;
+        _logger.LogError(
+            "Gemini document read gave up after {Attempts} attempts: {Status} {Detail}", attempts, status, lastDetail);
+        return new GeminiDocumentReading(status, null, null, attempts, lastStatus, lastDetail, clock.ElapsedMilliseconds);
     }
+
+    private static object DocumentBody(GeminiDocumentRequest request)
+    {
+        var parts = new List<object> { new { text = request.UserPrompt } };
+        foreach (var part in request.Parts)
+        {
+            var inline = new { mime_type = part.MimeType, data = Convert.ToBase64String(part.Bytes.Span) };
+            // Per-part resolution is only for images; a PDF keeps its own text layer.
+            parts.Add(request.FineDetail && part.MimeType.StartsWith("image/", StringComparison.OrdinalIgnoreCase)
+                ? new { inline_data = inline, media_resolution = new { level = "MEDIA_RESOLUTION_ULTRA_HIGH" } }
+                : new { inline_data = inline });
+        }
+
+        return new
+        {
+            systemInstruction = new { parts = new[] { new { text = request.SystemInstruction } } },
+            contents = new[] { new { role = "user", parts } },
+            generationConfig = new
+            {
+                responseMimeType = "application/json",
+                responseJsonSchema = JsonNode.Parse(request.JsonSchema),
+                temperature = 0,
+                mediaResolution = "MEDIA_RESOLUTION_HIGH"
+            }
+        };
+    }
+
+    private async Task<ReadAttempt> TryReadAsync(string model, object body, CancellationToken ct)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(AttemptTimeout);
+        try
+        {
+            using var request = new HttpRequestMessage(
+                HttpMethod.Post,
+                $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent")
+            {
+                Content = JsonContent.Create(body)
+            };
+            request.Headers.Add("x-goog-api-key", _apiKey);
+
+            using var response = await _http.SendAsync(request, timeout.Token);
+            var text = await response.Content.ReadAsStringAsync(timeout.Token);
+            var code = (int)response.StatusCode;
+            if (!response.IsSuccessStatusCode)
+            {
+                var detail = $"http {code} {Excerpt(ErrorMessage(text))}";
+                return code switch
+                {
+                    // Key, billing or permission problem: no other model will fix it.
+                    401 or 402 or 403 => new ReadAttempt(null, code, detail, Fatal: true),
+                    408 or 429 or >= 500 => new ReadAttempt(null, code, detail, Transient: true),
+                    // 404 = model retired; 400 = this model refused the request. Try the next model.
+                    _ => new ReadAttempt(null, code, detail, Rejected: code == 400)
+                };
+            }
+
+            var json = AnswerText(text, out var why);
+            return json is null
+                ? new ReadAttempt(null, code, why, Rejected: true)
+                : new ReadAttempt(json, code, null);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return new ReadAttempt(null, null, "timeout", Transient: true);
+        }
+        catch (HttpRequestException ex)
+        {
+            return new ReadAttempt(null, null, $"network {Excerpt(ex.Message)}", Transient: true);
+        }
+        catch (JsonException ex)
+        {
+            return new ReadAttempt(null, null, $"bad response {Excerpt(ex.Message)}", Transient: true);
+        }
+    }
+
+    /// <summary>Joins the answer parts, skipping the model's own thinking. Null when there is no answer.</summary>
+    internal static string? AnswerText(string responseBody, out string why)
+    {
+        why = "empty answer";
+        using var doc = JsonDocument.Parse(responseBody);
+        var root = doc.RootElement;
+        if (!root.TryGetProperty("candidates", out var candidates)
+            || candidates.ValueKind != JsonValueKind.Array
+            || candidates.GetArrayLength() == 0)
+        {
+            if (root.TryGetProperty("promptFeedback", out var feedback)
+                && feedback.TryGetProperty("blockReason", out var block))
+                why = $"blocked {block}";
+            return null;
+        }
+
+        var candidate = candidates[0];
+        var finish = candidate.TryGetProperty("finishReason", out var f) ? f.GetString() : null;
+        var answer = new StringBuilder();
+        if (candidate.TryGetProperty("content", out var content)
+            && content.TryGetProperty("parts", out var parts)
+            && parts.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var part in parts.EnumerateArray())
+            {
+                if (part.TryGetProperty("thought", out var thought) && thought.ValueKind == JsonValueKind.True)
+                    continue;
+                if (part.TryGetProperty("text", out var text) && text.ValueKind == JsonValueKind.String)
+                    answer.Append(text.GetString());
+            }
+        }
+
+        if (answer.Length == 0)
+        {
+            why = $"empty answer, finish {finish ?? "unknown"}";
+            return null;
+        }
+
+        // A cut answer is not valid JSON; treat it as no answer so the next model gets a chance.
+        if (finish is "MAX_TOKENS")
+        {
+            why = "answer cut by token limit";
+            return null;
+        }
+
+        return answer.ToString();
+    }
+
+    private static string ErrorMessage(string body)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            return doc.RootElement.TryGetProperty("error", out var error)
+                   && error.TryGetProperty("message", out var message)
+                ? message.GetString() ?? body
+                : body;
+        }
+        catch (JsonException)
+        {
+            return body;
+        }
+    }
+
+    private static string Excerpt(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return "";
+        var flat = text.ReplaceLineEndings(" ").Trim();
+        return flat.Length <= 240 ? flat : flat[..240];
+    }
+
+    private readonly record struct ReadAttempt(
+        string? Json,
+        int? HttpStatus,
+        string? Detail,
+        bool Transient = false,
+        bool Rejected = false,
+        bool Fatal = false);
 
     public Task<string?> TranscribeAudioAsync(
         ReadOnlyMemory<byte> audioBytes,
@@ -264,28 +446,29 @@ public sealed class GeminiClient : IGeminiClient
 
         try
         {
-            using var request = new HttpRequestMessage(
-                HttpMethod.Post,
-                $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(_model)}:generateContent")
-            {
-                Content = JsonContent.Create(body)
-            };
-            request.Headers.Add("x-goog-api-key", _apiKey);
-
-            using var response = await _http.SendAsync(request, ct);
+            using var response = await PostAsync(_model, body, ct);
             if (!response.IsSuccessStatusCode)
             {
-                _logger.LogWarning("Gemini respondeu {StatusCode}", (int)response.StatusCode);
-                return null;
+                var error = await response.Content.ReadAsStringAsync(ct);
+                _logger.LogWarning(
+                    "Gemini respondeu {StatusCode} em {Model}: {Detail}",
+                    (int)response.StatusCode, _model, Excerpt(ErrorMessage(error)));
+
+                // A retired model answers 404. Keep the assistant working on the default one.
+                if (response.StatusCode != System.Net.HttpStatusCode.NotFound || _model == DefaultModel)
+                    return null;
+
+                using var retry = await PostAsync(DefaultModel, body, ct);
+                if (!retry.IsSuccessStatusCode)
+                {
+                    _logger.LogWarning("Gemini respondeu {StatusCode} em {Model}", (int)retry.StatusCode, DefaultModel);
+                    return null;
+                }
+
+                return AnswerText(await retry.Content.ReadAsStringAsync(ct), out _);
             }
 
-            using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
-            return doc.RootElement
-                .GetProperty("candidates")[0]
-                .GetProperty("content")
-                .GetProperty("parts")[0]
-                .GetProperty("text")
-                .GetString();
+            return AnswerText(await response.Content.ReadAsStringAsync(ct), out _);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException
                                        or KeyNotFoundException or InvalidOperationException or IndexOutOfRangeException)
@@ -293,5 +476,17 @@ public sealed class GeminiClient : IGeminiClient
             _logger.LogWarning(ex, "Falha ao chamar o Gemini");
             return null;
         }
+    }
+
+    private async Task<HttpResponseMessage> PostAsync(string model, object body, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(
+            HttpMethod.Post,
+            $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent")
+        {
+            Content = JsonContent.Create(body)
+        };
+        request.Headers.Add("x-goog-api-key", _apiKey);
+        return await _http.SendAsync(request, ct);
     }
 }

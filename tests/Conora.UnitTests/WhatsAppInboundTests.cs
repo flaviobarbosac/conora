@@ -35,6 +35,25 @@ public class WhatsAppInboundTests
     }
 
     [Fact]
+    public void Photo_or_pdf_sent_as_a_document_is_read_like_a_photo()
+    {
+        const string body = """
+            {"entry":[{"changes":[{"value":{"messages":[
+              {"from":"5527111","type":"document","document":{"id":"doc-1","mime_type":"image/jpeg"}},
+              {"from":"5527111","type":"document","document":{"id":"doc-2","mime_type":"application/pdf"}},
+              {"from":"5527111","type":"document","document":{"id":"doc-3","mime_type":"application/zip"}}
+            ]}}]}]}
+            """;
+
+        var messages = WhatsAppInbound.Extract(body);
+
+        Assert.Equal(2, messages.Count);
+        Assert.All(messages, m => Assert.Equal(WhatsAppInbound.Kind.Image, m.Kind));
+        Assert.Equal("doc-1", messages[0].MediaId);
+        Assert.Equal("doc-2", messages[1].MediaId);
+    }
+
+    [Fact]
     public void Extract_detects_text_and_image()
     {
         const string body = """

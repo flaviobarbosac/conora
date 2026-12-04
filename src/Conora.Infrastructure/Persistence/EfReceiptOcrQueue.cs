@@ -10,12 +10,17 @@ public sealed class EfReceiptOcrQueue : IReceiptOcrQueue
 
     public EfReceiptOcrQueue(AppDbContext db) => _db = db;
 
-    public async Task<IReadOnlyList<(Guid Id, Guid UsuarioId)>> ListProcessingAsync(int take, CancellationToken ct = default)
+    public async Task<IReadOnlyList<(Guid Id, Guid UsuarioId)>> ListProcessingAsync(
+        int take,
+        DateTime createdBefore,
+        CancellationToken ct = default)
     {
         var rows = await _db.ReceiptIntakes
             .IgnoreQueryFilters()
             .AsNoTracking()
-            .Where(i => i.DeletedAt == null && i.Status == ReceiptIntakeStatus.Processing)
+            .Where(i => i.DeletedAt == null
+                        && i.Status == ReceiptIntakeStatus.Processing
+                        && i.CreatedAt < createdBefore)
             .OrderBy(i => i.CreatedAt)
             .Take(take)
             .Select(i => new { i.Id, i.UsuarioId })

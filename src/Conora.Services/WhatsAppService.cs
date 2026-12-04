@@ -265,7 +265,7 @@ public sealed partial class WhatsAppService
             var media = await _messenger.DownloadMediaAsync(mediaId, ct);
             if (media is null)
             {
-                await _messenger.SendTextAsync(phone, "Não consegui baixar a foto do cupom. Tente de novo.", ct);
+                await _messenger.SendTextAsync(phone, "Não consegui baixar a sua foto no WhatsApp. Envie de novo, por favor.", ct);
                 return;
             }
 
@@ -438,6 +438,14 @@ public sealed partial class WhatsAppService
     {
         try
         {
+            if (intake.Purpose == ReceiptPurpose.BudgetBoleto)
+            {
+                // A bill still to pay goes to the budget of its due month, not to the entries.
+                var bill = await _receipts.ConfirmBudgetAsync(intake.Id, new ConfirmReceiptRequest(), ct);
+                return new WhatsAppReply(phone,
+                    $"Boleto incluído no orçamento de {bill.CompetenceYm}: R$ {(intake.ExtractedAmount ?? 0).ToString("N2", new CultureInfo("pt-BR"))} em {bill.CategoryName ?? "sua conta"}.");
+            }
+
             var confirmed = await _receipts.ConfirmAsync(intake.Id, new ConfirmReceiptRequest(), ct);
             return new WhatsAppReply(phone,
                 $"Lançamento gravado: R$ {confirmed.Amount.ToString("N2", new CultureInfo("pt-BR"))} ({confirmed.Description}).");
@@ -456,6 +464,8 @@ public sealed partial class WhatsAppService
     private static string BuildPersistedReceiptReply(ReceiptIntakeResponse intake)
     {
         var amount = (intake.ExtractedAmount ?? 0).ToString("N2", new CultureInfo("pt-BR"));
+        if (intake.Purpose == ReceiptPurpose.BudgetBoleto)
+            return $"Boleto incluído no orçamento: R$ {amount} ({intake.ExtractedName ?? "boleto"}).";
         return $"Lançamento gravado: R$ {amount} ({intake.ExtractedName ?? "recibo"}).";
     }
 

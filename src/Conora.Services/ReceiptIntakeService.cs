@@ -20,10 +20,12 @@ public sealed class ReceiptIntakeService
 {
     private static readonly TimeSpan DefaultImageTtl = TimeSpan.FromHours(24);
     private static readonly TimeSpan DedupWindow = TimeSpan.FromMinutes(10);
-    private static readonly HashSet<string> AllowedContentTypes = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "image/jpeg", "image/jpg", "image/png", "image/webp", "application/pdf"
-    };
+
+    /// <summary>
+    /// The API reads the photo right after the upload. The worker only takes over a reading that has been
+    /// stuck for this long (the API stopped in the middle), so the two never read the same photo at once.
+    /// </summary>
+    internal static readonly TimeSpan StaleAfter = TimeSpan.FromMinutes(3);
 
     private readonly IFinanceRepository _repo;
     private readonly ISupplierStore _suppliers;
@@ -32,7 +34,7 @@ public sealed class ReceiptIntakeService
     private readonly ITenantContext _tenant;
     private readonly ICorrelationContext _correlation;
     private readonly IAuditEventRepository _audits;
-    private readonly IGeminiClient _gemini;
+    private readonly ReceiptReader _reader;
     private readonly PlanService _plan;
     private readonly CategoryService _categories;
     private readonly EntryService _entries;
@@ -51,7 +53,7 @@ public sealed class ReceiptIntakeService
         ITenantContext tenant,
         ICorrelationContext correlation,
         IAuditEventRepository audits,
-        IGeminiClient gemini,
+        ReceiptReader reader,
         PlanService plan,
         CategoryService categories,
         EntryService entries,
@@ -69,7 +71,7 @@ public sealed class ReceiptIntakeService
         _tenant = tenant;
         _correlation = correlation;
         _audits = audits;
-        _gemini = gemini;
+        _reader = reader;
         _plan = plan;
         _categories = categories;
         _entries = entries;
@@ -92,13 +94,27 @@ public sealed class ReceiptIntakeService
         ReceiptPurpose purpose = ReceiptPurpose.Expense)
     {
         await _plan.EnsureWritableAsync(ct);
-        var mime = NormalizeContentType(contentType);
 
-        var key = await _images.SaveAsync(image, mime, ct);
+        // The file is judged by its bytes: phones label HEIC photos as JPEG and shares arrive without a type.
+        await using var buffer = new MemoryStream();
+        await image.CopyToAsync(buffer, ct);
+        var bytes = buffer.ToArray();
+        var kind = ReceiptFile.Sniff(bytes);
+        if (kind == ReceiptFileKind.Unknown)
+            throw new ValidationException("file", "Envie uma foto (JPEG, PNG, WebP ou HEIC) ou um PDF.");
+        var limit = kind is ReceiptFileKind.Pdf or ReceiptFileKind.Heic
+            ? ReceiptFile.MaxPassThroughBytes
+            : ReceiptFile.MaxImageBytes;
+        if (bytes.Length > limit)
+            throw new ValidationException("file", $"Arquivo muito grande. Envie até {limit / (1024 * 1024)} MB.");
+
+        var mime = ReceiptFile.MimeType(kind);
+        buffer.Position = 0;
+        var key = await _images.SaveAsync(buffer, mime, ct);
         var intake = ReceiptIntake.Create(channel, key, _imageTtl, phoneE164, purpose);
         _repo.Add(intake);
         AuditRecorder.Record(_audits, _correlation, "ReceiptIntake", intake.Id, "ReceiptIntakeCreated",
-            new { channel, purpose, key, mime });
+            new { channel, purpose, key, mime, declared = contentType, size = bytes.Length });
         await _uow.SaveChangesAsync(ct);
 
         EnqueueProcess(intake.Id, _tenant.UsuarioId
@@ -326,31 +342,35 @@ public sealed class ReceiptIntakeService
             var bytes = await _images.ReadAsync(intake.ImageObjectKey, ct);
             if (bytes is null || bytes.Length == 0)
             {
-                intake.MarkFailed("Arquivo do recibo não encontrado.");
+                _logger.LogError("Receipt file {Key} is gone for intake {Id}", intake.ImageObjectKey, intakeId);
+                intake.MarkFailed(ReceiptPhotoCopy.SendAgain);
+                RecordReading(intake, null, "file missing");
                 await _uow.SaveChangesAsync(ct);
                 return;
             }
 
-            var mime = ResolveMime(intake.ImageObjectKey);
-            var prepared = ReceiptImageShrink.ForReading(bytes, mime);
-            var extracted = await ExtractAsync(prepared.Bytes, prepared.MimeType, ct);
+            var reading = await _reader.ReadAsync(bytes, ct);
+            if (reading.Outcome is ReceiptReadOutcome.Unavailable or ReceiptReadOutcome.Unsupported)
+            {
+                // The reader did not answer: say so, instead of blaming the photo.
+                _logger.LogError(
+                    "Receipt reading {Outcome} for intake {Id}: {Detail}", reading.Outcome, intakeId, reading.Detail);
+                intake.MarkFailed(reading.Outcome == ReceiptReadOutcome.Unsupported
+                    ? ReceiptPhotoCopy.UnsupportedFile
+                    : ReceiptPhotoCopy.ReaderUnavailable);
+                RecordReading(intake, reading, null);
+                await _uow.SaveChangesAsync(ct);
+                return;
+            }
 
             // A missing or unreadable CNPJ is a gap the user can fill. It does not discard the photo.
             // Cupom = has valor pago → expense; boleto = no valor pago → budget. Independent of which screen opened the camera.
-            var purposeRerouted = intake.AlignPurposeFromPaidAmount(extracted.HasPaidAmount);
+            var purposeRerouted = intake.AlignPurposeFromPaidAmount(reading.Paid);
 
-            string? cnpj = extracted.Cnpj;
-            if (cnpj is null && BrazilianCnpj.TryExtract(extracted.RawText, out var fromText))
-                cnpj = fromText;
-
-            string? name = string.IsNullOrWhiteSpace(extracted.Name) ? null : extracted.Name.Trim();
-            decimal? amount = extracted.Amount is > 0 and <= 99_999_999.99m
-                ? decimal.Round(extracted.Amount.Value, 2)
-                : null;
-            var fromDigits = BoletoAmountParser.TryParse(extracted.RawText);
-            if (fromDigits is > 0 and <= 99_999_999.99m)
-                amount = fromDigits;
-            DateTime? occurredAt = extracted.OccurredAt;
+            string? cnpj = reading.Cnpj;
+            string? name = reading.Name;
+            decimal? amount = reading.Amount;
+            DateTime? occurredAt = reading.OccurredAt;
 
             Guid? supplierId = null;
             string? proposedCode = null;
@@ -417,6 +437,11 @@ public sealed class ReceiptIntakeService
             if (purposeRerouted)
                 intake.RequireUserClassification();
 
+            RecordReading(intake, reading, null);
+            _logger.LogInformation(
+                "Receipt {Id} read as {Type} by {Model} in {ElapsedMs} ms ({Passes} pass, {Attempts} calls); missing: {Missing}",
+                intakeId, reading.DocumentType, reading.Model, reading.ElapsedMs, reading.Passes, reading.Attempts,
+                string.Join(",", MissingPhotoFields(intake)));
             await _uow.SaveChangesAsync(ct);
 
             if (!purposeRerouted)
@@ -424,15 +449,16 @@ public sealed class ReceiptIntakeService
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogWarning(ex, "OCR failed for intake {Id}", intakeId);
-            intake.MarkFailed("Não foi possível ler o recibo.");
+            _logger.LogError(ex, "OCR failed for intake {Id}", intakeId);
+            intake.MarkFailed(ReceiptPhotoCopy.ReaderUnavailable);
+            RecordReading(intake, null, ex.GetType().Name);
             await _uow.SaveChangesAsync(ct);
         }
     }
 
     public async Task<int> ProcessPendingBatchAsync(int take, CancellationToken ct)
     {
-        var batch = await _ocrQueue.ListProcessingAsync(take, ct);
+        var batch = await _ocrQueue.ListProcessingAsync(take, DateTime.UtcNow.Subtract(StaleAfter), ct);
         var count = 0;
         foreach (var (id, usuarioId) in batch)
         {
@@ -441,6 +467,17 @@ public sealed class ReceiptIntakeService
             tenant.Set(usuarioId);
             var service = scope.ServiceProvider.GetRequiredService<ReceiptIntakeService>();
             await service.ProcessAsync(id, ct);
+            try
+            {
+                // A photo that came by WhatsApp still gets its answer when the worker finishes the reading.
+                var whatsapp = scope.ServiceProvider.GetRequiredService<WhatsAppService>();
+                await whatsapp.SendReceiptOutcomeAsync(id, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(ex, "Receipt outcome was not sent for {Id}", id);
+            }
+
             count++;
         }
 
@@ -659,81 +696,23 @@ public sealed class ReceiptIntakeService
             ct);
     }
 
-    private async Task<OcrResult> ExtractAsync(byte[] bytes, string mime, CancellationToken ct)
-    {
-        if (!_gemini.IsConfigured)
-            return new OcrResult(null, null, null, null, null, null, false);
-
-        const string system =
-            "Você lê documentos financeiros brasileiros. A regra definitiva é: " +
-            "CUPOM FISCAL / NFC-e / SAT / nota de consumidor TEM valor pago (compra já paga); " +
-            "BOLETO de cobrança NÃO tem valor pago (só valor a pagar / vencimento). " +
-            "Responda estritamente em JSON: " +
-            "{\"hasPaidAmount\":true|false|null," +
-            "\"cnpj\":\"somente dígitos ou null\",\"name\":\"razão social, nome fantasia ou beneficiário\"," +
-            "\"amount\":número ou null,\"date\":\"yyyy-MM-dd ou null\",\"rawText\":\"trecho útil\"}. " +
-            "hasPaidAmount=true se houver indício de valor já pago (valor pago, total pago, valor total da compra, NFC-e/SAT). " +
-            "hasPaidAmount=false se for boleto/cobrança sem pagamento (linha digitável, código de barras de boleto, " +
-            "beneficiário/pagador, valor do documento a pagar, vencimento). " +
-            "hasPaidAmount=null só se for impossível decidir. " +
-            "Se hasPaidAmount=false (boleto), date é a data de VENCIMENTO. " +
-            "Se hasPaidAmount=true (cupom), date é a data da compra/emissão. " +
-            "amount é o valor numérico do documento. Se não houver CNPJ, cnpj=null. " +
-            "rawText deve incluir a linha digitável ou o código de barras inteiro, com os dígitos, quando o documento tiver.";
-
-        var raw = await _gemini.GenerateJsonFromImageAsync(system, "Há valor pago? Extraia os dados.", bytes, mime, ct);
-        if (raw is null)
-            return new OcrResult(null, null, null, null, null, null, false);
-
-        try
+    /// <summary>Keeps a trail of every reading, good or bad, so a failed photo can be explained later.</summary>
+    private void RecordReading(ReceiptIntake intake, ReceiptReading? reading, string? note)
+        => AuditRecorder.Record(_audits, _correlation, "ReceiptIntake", intake.Id, "ReceiptRead", new
         {
-            using var doc = JsonDocument.Parse(raw);
-            var root = doc.RootElement;
-            bool? hasPaidAmount = null;
-            if (root.TryGetProperty("hasPaidAmount", out var paidEl))
-            {
-                if (paidEl.ValueKind == JsonValueKind.True) hasPaidAmount = true;
-                else if (paidEl.ValueKind == JsonValueKind.False) hasPaidAmount = false;
-            }
-            string? cnpj = root.TryGetProperty("cnpj", out var c) && c.ValueKind != JsonValueKind.Null
-                ? c.GetString()
-                : null;
-            string? name = root.TryGetProperty("name", out var n) ? n.GetString() : null;
-            decimal? amount = null;
-            if (root.TryGetProperty("amount", out var a) && a.ValueKind == JsonValueKind.Number && a.TryGetDecimal(out var amt))
-                amount = amt;
-            DateTime? occurredAt = null;
-            if (root.TryGetProperty("date", out var d) && d.ValueKind == JsonValueKind.String
-                && DateTime.TryParse(d.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var dt))
-                occurredAt = DateTime.SpecifyKind(dt.Date, DateTimeKind.Utc);
-            var rawText = root.TryGetProperty("rawText", out var r) ? r.GetString() : null;
-
-            var invalidCnpj = false;
-            if (!string.IsNullOrWhiteSpace(cnpj))
-            {
-                if (BrazilianCnpj.TryNormalize(cnpj, out var normalized))
-                    cnpj = normalized;
-                else if (BrazilianCnpj.LooksLikeInvalid(cnpj, out _))
-                {
-                    invalidCnpj = true;
-                    cnpj = null;
-                }
-                else if (BrazilianCnpj.TryExtract(cnpj, out var extracted))
-                    cnpj = extracted;
-                else
-                    cnpj = null;
-            }
-
-            if (!invalidCnpj && BrazilianCnpj.LooksLikeInvalid(rawText, out _))
-                invalidCnpj = true;
-
-            return new OcrResult(hasPaidAmount, cnpj, name, amount, occurredAt, rawText, invalidCnpj);
-        }
-        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException)
-        {
-            return new OcrResult(null, null, null, null, null, raw, false);
-        }
-    }
+            outcome = reading?.Outcome.ToString() ?? "Failed",
+            status = intake.Status.ToString(),
+            reading?.DocumentType,
+            reading?.Paid,
+            reading?.Legibility,
+            reading?.Model,
+            reading?.Passes,
+            reading?.Attempts,
+            reading?.ElapsedMs,
+            missing = MissingPhotoFields(intake),
+            hasCnpj = reading?.Cnpj is not null,
+            detail = note ?? reading?.Detail
+        });
 
     private void EnqueueProcess(Guid intakeId, Guid usuarioId)
     {
@@ -861,34 +840,4 @@ public sealed class ReceiptIntakeService
 
         return byId.Values.Take(8).ToList();
     }
-
-    private static string NormalizeContentType(string? contentType)
-    {
-        var mime = string.IsNullOrWhiteSpace(contentType) ? "image/jpeg" : contentType.Split(';')[0].Trim();
-        if (mime.Equals("image/jpg", StringComparison.OrdinalIgnoreCase))
-            mime = "image/jpeg";
-        if (!AllowedContentTypes.Contains(mime))
-            throw new ValidationException("file", "Envie uma imagem (JPEG/PNG/WebP) ou PDF.");
-        return mime;
-    }
-
-    private static string ResolveMime(string objectKey)
-    {
-        if (objectKey.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
-            return "image/png";
-        if (objectKey.EndsWith(".webp", StringComparison.OrdinalIgnoreCase))
-            return "image/webp";
-        if (objectKey.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
-            return "application/pdf";
-        return "image/jpeg";
-    }
-
-    private sealed record OcrResult(
-        bool? HasPaidAmount,
-        string? Cnpj,
-        string? Name,
-        decimal? Amount,
-        DateTime? OccurredAt,
-        string? RawText,
-        bool InvalidCnpj);
 }
