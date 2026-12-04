@@ -42,6 +42,63 @@ public class ReceiptReaderTests
         Assert.True(reading.HasRequired);
     }
 
+    [Fact]
+    public void Readable_photo_keeps_the_four_fields_when_the_model_only_copied_the_print()
+    {
+        var json = """
+            {"documentType":"cupom_fiscal","paid":true,"merchantName":null,"merchantCnpj":null,
+             "amountText":null,"amount":null,"dateText":null,"date":null,"paymentCode":null,
+             "printed":"PADARIA PAO DOURADO\nCNPJ: 11.222.333/0001-81\nVALOR PAGO R$ 23,90\n28/11/2026 07:41",
+             "legibility":"parcial"}
+            """;
+
+        var reading = ReceiptReader.Interpret(json, Today);
+
+        Assert.Equal("PADARIA PAO DOURADO", reading.Name);
+        Assert.Equal(ValidCnpj, reading.Cnpj);
+        Assert.Equal(23.90m, reading.Amount);
+        Assert.Equal(new DateTime(2026, 11, 28, 0, 0, 0, DateTimeKind.Utc), reading.OccurredAt);
+        Assert.True(reading.HasRequired);
+    }
+
+    [Fact]
+    public void Readable_photo_keeps_the_four_fields_when_the_answer_is_fenced_and_uses_other_names()
+    {
+        var json = """
+            ```json
+            {"documentType":"cupom_fiscal","paid":true,"nome":"Padaria Pão Dourado","cnpj":"11.222.333/0001-81",
+             "valor":"R$ 23,90","data":"28/11/2026 07:41","legibility":"boa"}
+            ```
+            """;
+
+        var reading = ReceiptReader.Interpret(json, Today);
+
+        Assert.Equal("Padaria Pão Dourado", reading.Name);
+        Assert.Equal(ValidCnpj, reading.Cnpj);
+        Assert.Equal(23.90m, reading.Amount);
+        Assert.Equal(new DateTime(2026, 11, 28, 0, 0, 0, DateTimeKind.Utc), reading.OccurredAt);
+        Assert.True(reading.HasRequired);
+    }
+
+    [Fact]
+    public void Printed_lines_do_not_replace_a_total_with_an_item_or_the_access_key()
+    {
+        var key = "32261127419563000175650010004829131582746193";
+        var json = $$"""
+            {"documentType":"cupom_fiscal","paid":true,"merchantName":"Padaria Pão Dourado",
+             "merchantCnpj":"{{ValidCnpj}}","amountText":"23,90","amount":23.90,
+             "dateText":"28/11/2026","date":"2026-11-28","paymentCode":null,
+             "printed":"ARROZ 28,90\n{{key}}\nVALOR TOTAL R$ 40,00\nVALOR PAGO R$ 23,90",
+             "legibility":"boa"}
+            """;
+
+        var reading = ReceiptReader.Interpret(json, Today);
+
+        Assert.Equal(23.90m, reading.Amount);
+        Assert.Equal("Padaria Pão Dourado", reading.Name);
+        Assert.Equal(ValidCnpj, reading.Cnpj);
+    }
+
     [Theory]
     [InlineData("1.250,00", 1250.00)]
     [InlineData("R$ 23,90", 23.90)]
