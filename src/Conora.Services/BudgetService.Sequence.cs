@@ -112,6 +112,7 @@ public sealed partial class BudgetService
         return MonthBalance.FromReceived(
             received,
             Section(CategorySection.Discount),
+            Section(CategorySection.Debt),
             Section(CategorySection.LifeProject),
             Section(CategorySection.Essential),
             Section(CategorySection.Social));

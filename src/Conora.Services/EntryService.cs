@@ -287,7 +287,8 @@ public sealed class EntryService
         {
             if (count != 1 || request.Type != EntryType.Expense || categoryId is not Guid debtCategoryId)
                 throw new ValidationException("pendingDebtIds", "A quitação de dívida é um lançamento de despesa, sem parcela.");
-            await _debts.ApplyManyAsync(debtIds, debtCategoryId, request.Amount, ct);
+            var payment = created[0];
+            await _debts.ApplyManyAsync(debtIds, debtCategoryId, request.Amount, payment.Id, payment.OccurredAt, ct);
         }
 
         AuditRecorder.Record(_audits, _correlation, "Entry", created[0].Id, "EntryCreated",
@@ -366,6 +367,7 @@ public sealed class EntryService
         await ApplyProjectAsync(entry, -1, ct);
         await ApplyPatrimonyAsync(entry, -1, ct);
         await ApplyLifeProjectAssetAsync(entry, -1, ct);
+        await _debts.ReverseForEntryAsync(entry.Id, ct);
         _repo.SoftDelete(entry);
 
         AuditRecorder.Record(_audits, _correlation, "Entry", entry.Id, "EntryDeleted", new { entry.Type, entry.Amount, entry.CompetenceYm });

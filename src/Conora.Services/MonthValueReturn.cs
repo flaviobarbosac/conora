@@ -35,14 +35,14 @@ public static class MonthValueReturn
         {
             var month = MonthLabel(competenceYm);
             var head = within
-                ? $"{month} ficou {money} dentro do teto."
-                : $"{month} passou {money} do teto.";
-            return $"{head} {reserve}";
+                ? $"{month} está fechado. Ficou {money} dentro do teto."
+                : $"{month} está fechado. Passou {money} do teto.";
+            return $"{head} {reserve} Teto e reserva deste mês não podem ser alterados.";
         }
 
         var openHead = within
-            ? $"Neste mês, {money} ainda dentro do teto."
-            : $"Neste mês, já passou {money}.";
+            ? $"Neste mês ainda cabe {money} no teto de gastos."
+            : $"Neste mês já passou {money} do teto de gastos.";
         return $"{openHead} {reserve}";
     }
 
@@ -50,7 +50,7 @@ public static class MonthValueReturn
     {
         var rounded = decimal.Round(monthsCovered, 1);
         var unit = rounded == 1m ? "mês" : "meses";
-        return $"A reserva cobre {rounded.ToString("0.#", PtBr)} {unit}.";
+        return $"A reserva paga {rounded.ToString("0.#", PtBr)} {unit} de gastos essenciais.";
     }
 
     internal static string MonthLabel(string competenceYm)

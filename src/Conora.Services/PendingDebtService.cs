@@ -101,11 +101,23 @@ public sealed class PendingDebtService
 
     public async Task<IReadOnlyList<PendingDebtResponse>> ListOpenAsync(CancellationToken ct)
     {
-        var rows = await _repo.ListAsync<PendingDebt>(d => d.PaidAt == null, ct);
+        var rows = await _repo.ListAsync<PendingDebt>(d => d.PaidAt == null && d.OpenAmount > 0, ct);
         if (rows.Count == 0)
             return [];
 
         var names = (await _repo.ListAsync<Category>(null, ct)).ToDictionary(c => c.Id, c => c.Name);
+        var debtIds = rows.Select(d => d.Id).ToHashSet();
+        var payments = await _repo.ListAsync<PendingDebtPayment>(
+            p => debtIds.Contains(p.PendingDebtId), ct);
+        var paymentsByDebt = payments
+            .GroupBy(p => p.PendingDebtId)
+            .ToDictionary(
+                g => g.Key,
+                g => (IReadOnlyList<PendingDebtPaymentResponse>)g
+                    .OrderBy(p => p.PaidOn)
+                    .Select(p => new PendingDebtPaymentResponse(p.PaidOn, p.Amount))
+                    .ToList());
+
         return rows
             .OrderBy(d => d.CompetenceYm, StringComparer.Ordinal)
             .ThenBy(d => names.GetValueOrDefault(d.CategoryId, ""), StringComparer.OrdinalIgnoreCase)
@@ -116,23 +128,22 @@ public sealed class PendingDebtService
                 names.GetValueOrDefault(d.CategoryId, "—"),
                 d.OriginalAmount,
                 d.OpenAmount,
-                d.PaidAt))
+                d.PaidAt,
+                paymentsByDebt.GetValueOrDefault(d.Id, [])))
             .ToList();
-    }
-
-    public async Task ApplyAsync(Guid id, Guid categoryId, decimal amount, CancellationToken ct)
-    {
-        await ApplyManyAsync([id], categoryId, amount, ct);
     }
 
     /// <summary>
     /// Walks selected debts in order and allocates the entry amount until it runs out.
     /// Each debt takes min(remaining, open). PaidAt is set only when that debt reaches zero.
+    /// Records which debt received how much so delete can reverse exactly.
     /// </summary>
     public async Task ApplyManyAsync(
         IReadOnlyList<Guid> debtIds,
         Guid categoryId,
         decimal amount,
+        Guid entryId,
+        DateTime paidOn,
         CancellationToken ct)
     {
         if (debtIds.Count == 0)
@@ -156,6 +167,27 @@ public sealed class PendingDebtService
 
             var applied = debt.ApplyPayment(remaining);
             remaining = decimal.Round(remaining - applied, 2);
+            if (applied > 0)
+                _repo.Add(PendingDebtPayment.Record(entryId, debt.Id, applied, paidOn));
+        }
+    }
+
+    /// <summary>
+    /// Reverses every payment recorded for the entry and soft-deletes those rows.
+    /// No-op when the entry never paid a debt (including payments from before this link existed).
+    /// </summary>
+    public async Task ReverseForEntryAsync(Guid entryId, CancellationToken ct)
+    {
+        var rows = await _repo.ListAsync<PendingDebtPayment>(p => p.EntryId == entryId, ct);
+        if (rows.Count == 0)
+            return;
+
+        foreach (var row in rows.OrderByDescending(p => p.PaidOn).ThenByDescending(p => p.CreatedAt))
+        {
+            var debt = await _repo.GetAsync<PendingDebt>(row.PendingDebtId, ct)
+                       ?? throw new NotFoundException("Dívida", row.PendingDebtId);
+            debt.ReversePayment(row.Amount);
+            _repo.SoftDelete(row);
         }
     }
 }

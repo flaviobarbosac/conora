@@ -15,19 +15,22 @@ public sealed class PatrimonyService
     private readonly PlanService _plan;
     private readonly CategoryService _categories;
     private readonly FamilyGroupService _family;
+    private readonly MonthService _months;
 
     public PatrimonyService(
         IFinanceRepository repo,
         IUnitOfWork uow,
         PlanService plan,
         CategoryService categories,
-        FamilyGroupService family)
+        FamilyGroupService family,
+        MonthService months)
     {
         _repo = repo;
         _uow = uow;
         _plan = plan;
         _categories = categories;
         _family = family;
+        _months = months;
     }
 
     public async Task<PatrimonySummaryResponse> GetSummaryAsync(CancellationToken ct)
@@ -77,6 +80,7 @@ public sealed class PatrimonyService
     public async Task<PatrimonyItemResponse> CreateAsync(PatrimonyItemRequest request, CancellationToken ct)
     {
         await _plan.EnsureFullAccessAsync(ct);
+        await _months.EnsureOpenAsync(Competence.TodayYm(), ct);
         var account = await _categories.RequireAnalyticalAsync(request.CategoryId, ct);
         if (!SystemCategories.IsPatrimonySection(account.Section))
             throw new ValidationException("categoryId", "Patrimônio só aceita contas de Ativo ou Passivo.");
@@ -93,6 +97,7 @@ public sealed class PatrimonyService
     public async Task<PatrimonyItemResponse> UpdateAsync(Guid id, UpdatePatrimonyItemRequest request, CancellationToken ct)
     {
         await _plan.EnsureFullAccessAsync(ct);
+        await _months.EnsureOpenAsync(Competence.TodayYm(), ct);
         var item = await _repo.GetAsync<PatrimonyItem>(id, ct) ?? throw new NotFoundException("Item de patrimônio", id);
         var account = await _categories.RequireAnalyticalAsync(request.CategoryId, ct);
         if (!SystemCategories.IsPatrimonySection(account.Section))
@@ -111,6 +116,7 @@ public sealed class PatrimonyService
     public async Task DeleteAsync(Guid id, CancellationToken ct)
     {
         await _plan.EnsureFullAccessAsync(ct);
+        await _months.EnsureOpenAsync(Competence.TodayYm(), ct);
         var item = await _repo.GetAsync<PatrimonyItem>(id, ct) ?? throw new NotFoundException("Item de patrimônio", id);
         _repo.SoftDelete(item);
         await _uow.SaveChangesAsync(ct);

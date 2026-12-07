@@ -112,6 +112,7 @@ public sealed partial class BudgetService
             var monthResult = MonthBalance.FromReceived(
                 received,
                 ActualOf(ym, CategorySection.Discount),
+                ActualOf(ym, CategorySection.Debt),
                 ActualOf(ym, CategorySection.LifeProject),
                 ActualOf(ym, CategorySection.Essential),
                 ActualOf(ym, CategorySection.Social));

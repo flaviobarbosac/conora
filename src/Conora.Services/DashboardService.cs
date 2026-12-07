@@ -124,6 +124,8 @@ public sealed class DashboardService
             previous.Income - previous.Expense);
     }
 
+    private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
+
     /// <summary>CSV of the month's movement (all entries when no competence is given). Read-only, allowed in read-only plans.</summary>
     public async Task<ExportFile> ExportEntriesAsync(string? competenceYm, CancellationToken ct)
     {
@@ -136,19 +138,21 @@ public sealed class DashboardService
         var members = (await _repo.ListAsync<FamilyMember>(null, ct)).ToDictionary(m => m.Id, m => m.Name);
 
         var sb = new StringBuilder();
-        sb.AppendLine("Data;Competencia;Tipo;Valor;Conta;ContaDestino;conta;Membro;Descricao");
+        AppendConoraHeader(sb, ym ?? Competence.TodayYm());
+        sb.AppendLine("Data;Competência;Tipo;Valor;Conta;Conta destino;Categoria;Membro;Descrição");
         foreach (var e in entries.OrderBy(e => e.OccurredAt))
         {
+            var categoryName = e.CategoryId is Guid k ? categories.GetValueOrDefault(k) : null;
             sb.AppendLine(string.Join(';',
                 e.OccurredAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 e.CompetenceYm,
-                e.Type,
-                e.Amount.ToString("0.00", CultureInfo.InvariantCulture),
+                TypeLabel(e.Type),
+                MoneyCsv(e.Amount),
                 Cell(e.AccountId is Guid a ? accounts.GetValueOrDefault(a) : null),
                 Cell(e.ContraAccountId is Guid c ? accounts.GetValueOrDefault(c) : null),
-                Cell(e.CategoryId is Guid k ? categories.GetValueOrDefault(k) : null),
+                Cell(categoryName),
                 Cell(e.MemberId is Guid m ? members.GetValueOrDefault(m) : null),
-                Cell(e.Description)));
+                Cell(EntryDescription(e.Description, categoryName))));
         }
 
         return ToFile($"movimento-{ym ?? "completo"}.csv", sb.ToString());
@@ -159,20 +163,31 @@ public sealed class DashboardService
         var ym = Competence.Require(competenceYm);
         var report = await GetReportAsync(ym, ct);
         var s = report.Summary;
+        var entries = await _repo.ListAsync<Entry>(e => e.CompetenceYm == ym, ct);
+        var categories = (await _categories.ListAsync(null, true, true, ct)).ToDictionary(c => c.Id, c => c.Name);
 
         var sb = new StringBuilder();
+        AppendConoraHeader(sb, ym);
         sb.AppendLine("Item;Valor");
-        void Line(string label, decimal value) => sb.AppendLine($"{label};{value.ToString("0.00", CultureInfo.InvariantCulture)}");
+        void Line(string label, decimal value) => sb.AppendLine($"{label};{MoneyCsv(value)}");
         Line("Renda", s.IncomeTotal);
         Line("Despesa", s.ExpenseTotal);
         Line("Resultado", s.Result);
-        Line("Contribuicoes/Doacoes", s.ContributionsTotal);
-        Line("Compras no cartao", s.CardPurchasesTotal);
+        Line("Contribuições/Doações", s.ContributionsTotal);
+        Line("Compras no cartão", s.CardPurchasesTotal);
         Line("Aportes em projetos", s.ProjectContributionsTotal);
         sb.AppendLine();
-        sb.AppendLine("conta;Valor");
-        foreach (var c in report.ByAccount)
-            sb.AppendLine($"{Cell(c.CategoryName)};{c.Amount.ToString("0.00", CultureInfo.InvariantCulture)}");
+        sb.AppendLine("Data;Tipo;Categoria;Descrição;Valor");
+        foreach (var e in entries.OrderBy(e => e.OccurredAt))
+        {
+            var categoryName = e.CategoryId is Guid k ? categories.GetValueOrDefault(k) : null;
+            sb.AppendLine(string.Join(';',
+                e.OccurredAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                TypeLabel(e.Type),
+                Cell(categoryName),
+                Cell(EntryDescription(e.Description, categoryName)),
+                MoneyCsv(e.Amount)));
+        }
 
         return ToFile($"resumo-{ym}.csv", sb.ToString());
     }
@@ -188,16 +203,20 @@ public sealed class DashboardService
 
         var rows = entries
             .OrderBy(e => e.OccurredAt)
-            .Select(e => new ReportEntryRow(
-                e.OccurredAt,
-                e.CompetenceYm,
-                TypeLabel(e.Type),
-                e.Amount,
-                e.AccountId is Guid accountId ? accounts.GetValueOrDefault(accountId) : null,
-                e.ContraAccountId is Guid contraId ? accounts.GetValueOrDefault(contraId) : null,
-                e.CategoryId is Guid categoryId ? categories.GetValueOrDefault(categoryId) : null,
-                e.MemberId is Guid memberId ? members.GetValueOrDefault(memberId) : null,
-                e.Description))
+            .Select(e =>
+            {
+                var categoryName = e.CategoryId is Guid categoryId ? categories.GetValueOrDefault(categoryId) : null;
+                return new ReportEntryRow(
+                    e.OccurredAt,
+                    e.CompetenceYm,
+                    TypeLabel(e.Type),
+                    e.Amount,
+                    e.AccountId is Guid accountId ? accounts.GetValueOrDefault(accountId) : null,
+                    e.ContraAccountId is Guid contraId ? accounts.GetValueOrDefault(contraId) : null,
+                    categoryName,
+                    e.MemberId is Guid memberId ? members.GetValueOrDefault(memberId) : null,
+                    EntryDescription(e.Description, categoryName));
+            })
             .ToList();
 
         var bytes = ReportWorkbookBuilder.Build(ym, report, rows, LgpdExportWorkbookBuilder.LoadLogo());
@@ -205,6 +224,21 @@ public sealed class DashboardService
             $"relatorio-{ym}.xlsx",
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             bytes);
+    }
+
+    internal static void AppendConoraHeader(StringBuilder sb, string competenceYm)
+    {
+        sb.AppendLine("Conora");
+        sb.AppendLine(ReportWorkbookBuilder.Title(competenceYm));
+        sb.AppendLine();
+    }
+
+    internal static string MoneyCsv(decimal value) => value.ToString("0.00", PtBr);
+
+    internal static string EntryDescription(string? description, string? categoryName)
+    {
+        var text = description?.Trim();
+        return string.IsNullOrEmpty(text) ? (categoryName ?? "Lançamento") : text;
     }
 
     private static string TypeLabel(EntryType type) => type switch

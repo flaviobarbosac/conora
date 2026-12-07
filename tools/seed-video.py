@@ -1,6 +1,6 @@
 """Seed a local two-person family (Bia + Lucas) for the presentation video screens.
 
-Local development only: talks to the local API (default http://localhost:5080).
+Local development only: talks to the local API (default http://localhost:5081).
 Usage: python tools/seed-video.py [api_url]
 """
 import json
@@ -9,7 +9,7 @@ import sys
 import urllib.error
 import urllib.request
 
-API = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:5080").rstrip("/")
+API = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:5081").rstrip("/")
 YM = "2026-10"
 
 # Local-only demo credentials (never used outside localhost).

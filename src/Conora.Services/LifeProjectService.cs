@@ -17,6 +17,7 @@ public sealed class LifeProjectService
     private readonly FamilyGroupService _family;
     private readonly CategoryService _categories;
     private readonly BudgetService _budgets;
+    private readonly MonthService _months;
     private readonly ITenantContext _tenant;
 
     public LifeProjectService(
@@ -27,6 +28,7 @@ public sealed class LifeProjectService
         FamilyGroupService family,
         CategoryService categories,
         BudgetService budgets,
+        MonthService months,
         ITenantContext tenant)
     {
         _repo = repo;
@@ -36,6 +38,7 @@ public sealed class LifeProjectService
         _family = family;
         _categories = categories;
         _budgets = budgets;
+        _months = months;
         _tenant = tenant;
     }
 
@@ -78,7 +81,7 @@ public sealed class LifeProjectService
         }
 
         var categoryId = await RequireLifeProjectAccountAsync(request.CategoryId, ct);
-        EnsureContributionWindow(request.ContributionStartYm, request.DueDate, previousStartYm: null);
+        await EnsureContributionWindowAsync(request.ContributionStartYm, request.DueDate, previousStartYm: null, ct);
         var project = LifeProject.Create(
             request.Name,
             decimal.Round(request.GoalAmount, 2),
@@ -270,12 +273,19 @@ public sealed class LifeProjectService
         return null;
     }
 
-    private static void EnsureContributionWindow(string contributionStartYm, DateTime dueDate, string? previousStartYm)
+    /// <summary>
+    /// Start may be any month that is still open, including months before the calendar month.
+    /// Closed months stay blocked.
+    /// </summary>
+    private async Task EnsureContributionWindowAsync(
+        string contributionStartYm,
+        DateTime dueDate,
+        string? previousStartYm,
+        CancellationToken ct)
     {
         var startYm = Competence.Require(contributionStartYm, "contributionStartYm");
-        var currentYm = Competence.TodayYm();
-        if (Competence.Compare(startYm, currentYm) < 0 && startYm != previousStartYm)
-            throw new ValidationException("contributionStartYm", "O início do rateio não pode ser antes do mês atual.");
+        if (startYm != previousStartYm)
+            await _months.EnsureOpenAsync(startYm, ct);
 
         Competence.RangeInclusive(startYm, Competence.From(dueDate));
     }
