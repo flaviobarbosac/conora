@@ -1,13 +1,13 @@
 """Seed a local demo account with realistic data for store screenshots.
 
-Local development only: talks to http://localhost:5080 (local API + local Postgres).
+Local development only: talks to http://localhost:5081 (local API + local Postgres).
 Usage: python tools/seed-demo.py
 """
 import json
 import urllib.error
 import urllib.request
 
-API = "http://localhost:5080"
+API = "http://localhost:5081"
 
 # Local-only demo credentials (never used outside localhost).
 DEMO_NAME = "Mariana Souza"

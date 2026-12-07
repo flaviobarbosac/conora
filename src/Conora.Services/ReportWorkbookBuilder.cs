@@ -99,7 +99,7 @@ public static class ReportWorkbookBuilder
             Text(ws.Cell(r, 3), entry.Type);
             var amount = ws.Cell(r, 4);
             amount.Value = entry.Amount;
-            amount.Style.NumberFormat.Format = "R$ #,##0.00";
+            amount.Style.NumberFormat.Format = "R$ #.##0,00";
             amount.Style.Font.FontColor = Ink;
             Text(ws.Cell(r, 5), entry.Account);
             Text(ws.Cell(r, 6), entry.DestinationAccount);
@@ -147,7 +147,7 @@ public static class ReportWorkbookBuilder
         Text(ws.Cell(row, 1), label);
         var amount = ws.Cell(row, 2);
         amount.Value = value;
-        amount.Style.NumberFormat.Format = "R$ #,##0.00";
+        amount.Style.NumberFormat.Format = "R$ #.##0,00";
         amount.Style.Font.FontColor = Ink;
         return row + 1;
     }
@@ -165,7 +165,7 @@ public static class ReportWorkbookBuilder
         cell.Style.Fill.BackgroundColor = Primary;
     }
 
-    private static string Title(string competenceYm)
+    public static string Title(string competenceYm)
     {
         var culture = CultureInfo.GetCultureInfo("pt-BR");
         var parts = competenceYm.Split('-');

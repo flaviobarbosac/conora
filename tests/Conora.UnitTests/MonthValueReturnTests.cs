@@ -16,7 +16,9 @@ public class MonthValueReturnTests
             monthsCovered: 1.8m,
             quietMode: false);
 
-        Assert.Equal("Novembro ficou R$ 880,00 dentro do teto. A reserva cobre 1,8 meses.", text);
+        Assert.Equal(
+            "Novembro está fechado. Ficou R$ 880,00 dentro do teto. A reserva paga 1,8 meses de gastos essenciais. Teto e reserva deste mês não podem ser alterados.",
+            text);
     }
 
     [Fact]
@@ -30,7 +32,9 @@ public class MonthValueReturnTests
             monthsCovered: 1m,
             quietMode: false);
 
-        Assert.Equal("Novembro passou R$ 400,00 do teto. A reserva cobre 1 mês.", text);
+        Assert.Equal(
+            "Novembro está fechado. Passou R$ 400,00 do teto. A reserva paga 1 mês de gastos essenciais. Teto e reserva deste mês não podem ser alterados.",
+            text);
     }
 
     [Fact]
@@ -43,7 +47,9 @@ public class MonthValueReturnTests
             actualExpense: 700m,
             monthsCovered: 2m,
             quietMode: false);
-        Assert.Equal("Neste mês, R$ 300,00 ainda dentro do teto. A reserva cobre 2 meses.", within);
+        Assert.Equal(
+            "Neste mês ainda cabe R$ 300,00 no teto de gastos. A reserva paga 2 meses de gastos essenciais.",
+            within);
 
         var over = MonthValueReturn.Build(
             "2026-12",
@@ -52,7 +58,25 @@ public class MonthValueReturnTests
             actualExpense: 1_150m,
             monthsCovered: 2m,
             quietMode: false);
-        Assert.Equal("Neste mês, já passou R$ 150,00. A reserva cobre 2 meses.", over);
+        Assert.Equal(
+            "Neste mês já passou R$ 150,00 do teto de gastos. A reserva paga 2 meses de gastos essenciais.",
+            over);
+    }
+
+    [Fact]
+    public void Reserve_zero_still_shows_zero_months()
+    {
+        var text = MonthValueReturn.Build(
+            "2026-12",
+            isClosed: false,
+            plannedExpense: 1_000m,
+            actualExpense: 700m,
+            monthsCovered: 0m,
+            quietMode: false);
+
+        Assert.Equal(
+            "Neste mês ainda cabe R$ 300,00 no teto de gastos. A reserva paga 0 meses de gastos essenciais.",
+            text);
     }
 
     [Fact]

@@ -204,6 +204,7 @@ public async Task<BudgetResponse> GetAsync(string competenceYm, CancellationToke
         var monthResult = MonthBalance.FromReceived(
             receivedIncome,
             sections.First(s => s.Section == CategorySection.Discount).ActualAmount,
+            sections.First(s => s.Section == CategorySection.Debt).ActualAmount,
             sections.First(s => s.Section == CategorySection.LifeProject).ActualAmount,
             sections.First(s => s.Section == CategorySection.Essential).ActualAmount,
             sections.First(s => s.Section == CategorySection.Social).ActualAmount);

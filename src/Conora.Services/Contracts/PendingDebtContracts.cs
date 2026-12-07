@@ -12,6 +12,10 @@ public sealed record CloseGapResponse(
     decimal OpenAmount,
     bool AlreadyRegistered);
 
+public sealed record PendingDebtPaymentResponse(
+    DateTime PaidOn,
+    decimal Amount);
+
 public sealed record PendingDebtResponse(
     Guid Id,
     string CompetenceYm,
@@ -19,4 +23,5 @@ public sealed record PendingDebtResponse(
     string CategoryName,
     decimal OriginalAmount,
     decimal OpenAmount,
-    DateTime? PaidAt);
+    DateTime? PaidAt,
+    IReadOnlyList<PendingDebtPaymentResponse> Payments);

@@ -40,7 +40,18 @@ public class CompetenceAndBalanceTests
 
     [Fact]
     public void MonthBalance_subtracts_outflows_from_received_income()
-        => Assert.Equal(1000m, MonthBalance.FromReceived(2000m, 100m, 200m, 500m, 200m));
+        => Assert.Equal(900m, MonthBalance.FromReceived(2000m, 100m, 100m, 200m, 500m, 200m));
+
+    [Fact]
+    public void MonthBalance_includes_debt_in_the_month_result()
+    {
+        var withoutDebt = MonthBalance.FromReceived(10_000m, 0m, 0m, 0m, 4_000m, 0m);
+        var withDebt = MonthBalance.FromReceived(10_000m, 0m, 650m, 0m, 4_000m, 0m);
+
+        Assert.Equal(6_000m, withoutDebt);
+        Assert.Equal(5_350m, withDebt);
+        Assert.Equal(withoutDebt - 650m, withDebt);
+    }
 
     [Theory]
     [InlineData(100, 50, true)]

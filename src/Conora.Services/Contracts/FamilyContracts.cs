@@ -80,7 +80,8 @@ public sealed record UpdatePreferencesRequest(
     bool PhotoEvolutionEnabled = true,
     bool HomeJourneyTimelineEnabled = true,
     bool WhatsAppNoticesEnabled = false,
-    bool VoiceEnabled = false);
+    bool VoiceEnabled = false,
+    bool SpendingTickerEnabled = false);
 
 public sealed record JornadaDiagnosticoResponse(
     bool? RendaFixa,
@@ -121,7 +122,8 @@ public sealed record ProfileResponse(
     bool WhatsAppNoticesEnabled = false,
     bool WelcomeVideoSeen = false,
     bool VoiceEnabled = false,
-    string? AcquisitionChannel = null);
+    string? AcquisitionChannel = null,
+    bool SpendingTickerEnabled = false);
 
 public sealed record CaptureAcquisitionRequest(string? Referrer);
 

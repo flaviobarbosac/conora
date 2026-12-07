@@ -1,6 +1,6 @@
 # Conora infra (produção)
 
-A AWS desta conta é produção. Desenvolvimento é só o repo, com Postgres e Mailpit no Docker local. O front local (`npm run dev`) fala com `http://localhost:5080`, nunca com `api.conora.com.br`.
+A AWS desta conta é produção. Desenvolvimento é só o repo, com Postgres e Mailpit no Docker local. O front local (`npm run dev`) fala com `http://localhost:5081`, nunca com `api.conora.com.br`.
 
 Push em `develop` não faz deploy. O deploy de produção sobe sozinho quando um pull request é mergeado em `main` (API, worker e migrações no startup da API). O front tem o mesmo gatilho no repositório `conora-front`.
 

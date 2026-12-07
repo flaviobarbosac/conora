@@ -236,11 +236,12 @@ public class FinanceDomainTests
         var result = MonthBalance.FromReceived(
             receivedIncome: 10_500m,
             discount: 1_500m,
+            debt: 500m,
             life: 1_000m,
             essential: 4_000m,
             social: 500m);
 
-        Assert.Equal(3_500m, result);
+        Assert.Equal(3_000m, result);
     }
 
     [Fact]

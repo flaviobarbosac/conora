@@ -90,4 +90,80 @@ public class PendingDebtTests
         Assert.Equal(1500m, second.OpenAmount);
         Assert.Null(second.PaidAt);
     }
+
+    [Fact]
+    public void Reverse_partial_payment_restores_open_amount()
+    {
+        var debt = PendingDebt.Open("2026-08", Guid.NewGuid(), 650m);
+        debt.ApplyPayment(200m);
+
+        debt.ReversePayment(200m);
+
+        Assert.Equal(650m, debt.OpenAmount);
+        Assert.Null(debt.PaidAt);
+        Assert.True(debt.IsOpen);
+    }
+
+    [Fact]
+    public void Reverse_full_payment_reopens_the_debt()
+    {
+        var debt = PendingDebt.Open("2026-08", Guid.NewGuid(), 650m);
+        debt.ApplyPayment(650m);
+
+        debt.ReversePayment(650m);
+
+        Assert.Equal(650m, debt.OpenAmount);
+        Assert.Null(debt.PaidAt);
+        Assert.True(debt.IsOpen);
+    }
+
+    [Fact]
+    public void Reverse_never_exceeds_the_original_amount()
+    {
+        var debt = PendingDebt.Open("2026-08", Guid.NewGuid(), 650m);
+        debt.ApplyPayment(100m);
+
+        debt.ReversePayment(900m);
+
+        Assert.Equal(650m, debt.OpenAmount);
+        Assert.Null(debt.PaidAt);
+    }
+
+    [Fact]
+    public void Reverse_rejects_zero_or_negative()
+    {
+        var debt = PendingDebt.Open("2026-08", Guid.NewGuid(), 100m);
+        debt.ApplyPayment(50m);
+
+        Assert.Throws<ValidationException>(() => debt.ReversePayment(0m));
+        Assert.Throws<ValidationException>(() => debt.ReversePayment(-10m));
+        Assert.Equal(50m, debt.OpenAmount);
+    }
+
+    [Fact]
+    public void Payment_link_records_entry_debt_amount_and_date()
+    {
+        var entryId = Guid.NewGuid();
+        var debtId = Guid.NewGuid();
+        var paidOn = new DateTime(2026, 12, 5, 14, 30, 0, DateTimeKind.Utc);
+
+        var link = PendingDebtPayment.Record(entryId, debtId, 123.456m, paidOn);
+
+        Assert.Equal(entryId, link.EntryId);
+        Assert.Equal(debtId, link.PendingDebtId);
+        Assert.Equal(123.46m, link.Amount);
+        Assert.Equal(paidOn, link.PaidOn);
+    }
+
+    [Fact]
+    public void Payment_link_rejects_empty_ids_or_non_positive_amount()
+    {
+        var id = Guid.NewGuid();
+        var paidOn = DateTime.UtcNow;
+
+        Assert.Throws<ValidationException>(() => PendingDebtPayment.Record(Guid.Empty, id, 10m, paidOn));
+        Assert.Throws<ValidationException>(() => PendingDebtPayment.Record(id, Guid.Empty, 10m, paidOn));
+        Assert.Throws<ValidationException>(() => PendingDebtPayment.Record(id, id, 0m, paidOn));
+        Assert.Throws<ValidationException>(() => PendingDebtPayment.Record(id, id, -1m, paidOn));
+    }
 }

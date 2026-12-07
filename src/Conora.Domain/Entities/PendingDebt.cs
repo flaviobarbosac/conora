@@ -60,4 +60,17 @@ public class PendingDebt : ModelBase, ITenantOwned, ICompetenceScoped
 
         return applied;
     }
+
+    /// <summary>
+    /// Puts <paramref name="amount"/> back on the open balance and clears PaidAt.
+    /// Caps at OriginalAmount so a reverse never exceeds the debt.
+    /// </summary>
+    public void ReversePayment(decimal amount)
+    {
+        if (amount <= 0)
+            throw new ValidationException("amount", "Valor deve ser maior que zero.");
+
+        OpenAmount = decimal.Round(Math.Min(OriginalAmount, OpenAmount + amount), 2);
+        PaidAt = null;
+    }
 }

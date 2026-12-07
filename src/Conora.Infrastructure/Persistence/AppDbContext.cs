@@ -42,6 +42,7 @@ public class AppDbContext : DbContext
     public DbSet<Budget> Budgets => Set<Budget>();
     public DbSet<BudgetLine> BudgetLines => Set<BudgetLine>();
     public DbSet<PendingDebt> PendingDebts => Set<PendingDebt>();
+    public DbSet<PendingDebtPayment> PendingDebtPayments => Set<PendingDebtPayment>();
     public DbSet<MonthLock> MonthLocks => Set<MonthLock>();
     public DbSet<MonthResultAnchor> MonthResultAnchors => Set<MonthResultAnchor>();
     public DbSet<MonthShare> MonthShares => Set<MonthShare>();
@@ -86,6 +87,7 @@ public class AppDbContext : DbContext
         MonthScopedFilter<Budget>(modelBuilder);
         TenantFilter<BudgetLine>(modelBuilder);
         TenantFilter<PendingDebt>(modelBuilder);
+        TenantFilter<PendingDebtPayment>(modelBuilder);
         MonthScopedFilter<MonthLock>(modelBuilder);
         TenantFilter<MonthResultAnchor>(modelBuilder);
         TenantFilter<LifeProject>(modelBuilder);

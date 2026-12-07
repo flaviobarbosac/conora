@@ -1625,6 +1625,53 @@ namespace Conora.Infrastructure.Persistence.Migrations
                     b.ToTable("pending_debts", (string)null);
                 });
 
+            modelBuilder.Entity("Conora.Domain.Entities.PendingDebtPayment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("EntryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("PaidOn")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("PendingDebtId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EntryId")
+                        .HasDatabaseName("IX_pending_debt_payments_Entry")
+                        .HasFilter("\"DeletedAt\" IS NULL");
+
+                    b.HasIndex("PendingDebtId")
+                        .HasDatabaseName("IX_pending_debt_payments_Debt")
+                        .HasFilter("\"DeletedAt\" IS NULL");
+
+                    b.ToTable("pending_debt_payments", (string)null);
+                });
+
             modelBuilder.Entity("Conora.Domain.Entities.PreRegistration", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2243,6 +2290,11 @@ namespace Conora.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTime?>("BudgetNudgeDay3SentAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("SpendingTickerEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<bool>("VoiceEnabled")
                         .ValueGeneratedOnAdd()
