@@ -86,6 +86,8 @@ public class User : ModelBase
     public bool VoiceEntryConfirm { get; private set; } = true;
     /// <summary>When true, Ian or Clara may talk to the user in the app. Off by default.</summary>
     public bool VoiceEnabled { get; private set; }
+    /// <summary>When true, the home shows the spending tape. Off by default.</summary>
+    public bool SpendingTickerEnabled { get; private set; }
     /// <summary>Percent at which a budget account enters Attention (yellow). Limit at 100% and Exceeded above stay fixed.</summary>
     public int BudgetAlertPercent { get; private set; } = 70;
     /// <summary>When true, Ian and Clara portraits and voice bands follow milestone age. When false, both stay at age 30 / adult.</summary>
@@ -369,7 +371,8 @@ public class User : ModelBase
         bool photoEvolutionEnabled = true,
         bool homeJourneyTimelineEnabled = true,
         bool whatsAppNoticesEnabled = true,
-        bool voiceEnabled = false)
+        bool voiceEnabled = false,
+        bool spendingTickerEnabled = false)
     {
         var errors = new Dictionary<string, string[]>();
         var theme = ThemeCatalog.Normalize(themeId);
@@ -395,6 +398,7 @@ public class User : ModelBase
         PhotoEvolutionEnabled = photoEvolutionEnabled;
         WhatsAppNoticesEnabled = whatsAppNoticesEnabled;
         VoiceEnabled = voiceEnabled;
+        SpendingTickerEnabled = spendingTickerEnabled;
         if (!homeJourneyTimelineEnabled)
         {
             HomeJourneyDisplay = HomeJourneyClosed;

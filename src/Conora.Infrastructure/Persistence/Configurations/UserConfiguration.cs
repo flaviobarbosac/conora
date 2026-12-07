@@ -53,6 +53,7 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.IncludeAbsoluteValuesInRetrospective).IsRequired();
         builder.Property(u => u.VoiceEntryConfirm).IsRequired().HasDefaultValue(true);
         builder.Property(u => u.VoiceEnabled).IsRequired().HasDefaultValue(false);
+        builder.Property(u => u.SpendingTickerEnabled).IsRequired().HasDefaultValue(false);
         builder.Property(u => u.BudgetAlertPercent).IsRequired().HasDefaultValue(70);
         builder.Property(u => u.PhotoEvolutionEnabled).IsRequired().HasDefaultValue(true);
         builder.Property(u => u.HomeJourneyTimelineEnabled).IsRequired().HasDefaultValue(true);

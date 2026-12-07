@@ -2291,6 +2291,11 @@ namespace Conora.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("BudgetNudgeDay3SentAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("SpendingTickerEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<bool>("VoiceEnabled")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
