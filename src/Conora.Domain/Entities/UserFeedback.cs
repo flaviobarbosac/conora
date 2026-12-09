@@ -13,7 +13,10 @@ public class UserFeedback : ModelBase, ITenantOwned
     public string Plataforma { get; private set; } = "Web";
     public int Nota { get; private set; }
     public string Comentario { get; private set; } = default!;
+    /// <summary>Screen the person was on. Visible to support only.</summary>
+    public string? Contexto { get; private set; }
     public FeedbackStatus Status { get; private set; } = FeedbackStatus.Novo;
+    public List<UserFeedbackMessage> Messages { get; private set; } = [];
 
     public Guid? LidoPorUsuarioId { get; private set; }
     public string? LidoPorUsuarioNome { get; private set; }
@@ -47,6 +50,23 @@ public class UserFeedback : ModelBase, ITenantOwned
         Comentario = comentario.Trim(),
         Status = FeedbackStatus.Novo
     };
+
+    public void SetContexto(string? contexto)
+    {
+        var value = string.IsNullOrWhiteSpace(contexto) ? null : contexto.Trim();
+        Contexto = value is { Length: > 2000 } ? value[..2000] : value;
+    }
+
+    public UserFeedbackMessage AddUserMessage(string texto, DateTime when)
+    {
+        var message = UserFeedbackMessage.Create(
+            Id, UsuarioId, FeedbackAuthor.Usuario, UsuarioId, UsuarioNome, texto, when);
+        Messages.Add(message);
+        if (Messages.Any(m => m.Autor == FeedbackAuthor.Suporte))
+            Status = FeedbackStatus.Lido;
+        Version += 1;
+        return message;
+    }
 
     private static string NormalizePlataforma(string? plataforma)
     {
@@ -82,15 +102,25 @@ public class UserFeedback : ModelBase, ITenantOwned
         RespondidoPorUsuarioId = adminId;
         RespondidoPorUsuarioNome = adminNome;
         RespondidoEm = when;
+        RespostaLidaEm = null;
         Status = FeedbackStatus.Respondido;
+        Messages.Add(UserFeedbackMessage.Create(
+            Id, UsuarioId, FeedbackAuthor.Suporte, adminId, adminNome, resposta, when));
         Version += 1;
     }
 
     public void MarkReplyRead(DateTime when)
     {
-        if (Resposta is null || RespostaLidaEm is not null)
+        var pending = Messages
+            .Where(m => m.DeletedAt is null && m.Autor == FeedbackAuthor.Suporte && m.LidaEm is null)
+            .ToList();
+        if (pending.Count == 0 && (Resposta is null || RespostaLidaEm is not null))
             return;
-        RespostaLidaEm = when;
+
+        foreach (var message in pending)
+            message.MarkReadBy(UsuarioId, UsuarioNome, when);
+        if (Resposta is not null && RespostaLidaEm is null)
+            RespostaLidaEm = when;
         Version += 1;
     }
 }

@@ -17,7 +17,12 @@ public class UserFeedbackConfiguration : IEntityTypeConfiguration<UserFeedback>
         builder.Property(e => e.Plataforma).IsRequired().HasMaxLength(16).HasDefaultValue("Web");
         builder.Property(e => e.Nota).IsRequired();
         builder.Property(e => e.Comentario).IsRequired().HasMaxLength(2000);
+        builder.Property(e => e.Contexto).HasMaxLength(2000);
         builder.Property(e => e.Status).IsRequired().HasConversion<int>();
+        builder.HasMany(e => e.Messages)
+            .WithOne()
+            .HasForeignKey(m => m.UserFeedbackId)
+            .OnDelete(DeleteBehavior.Cascade);
         builder.Property(e => e.LidoPorUsuarioNome).HasMaxLength(200);
         builder.Property(e => e.Resposta).HasMaxLength(2000);
         builder.Property(e => e.RespondidoPorUsuarioNome).HasMaxLength(200);

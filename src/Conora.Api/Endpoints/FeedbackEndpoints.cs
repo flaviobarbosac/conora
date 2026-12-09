@@ -24,6 +24,27 @@ public static class FeedbackEndpoints
             return Results.Ok(dto);
         });
 
+        group.MapPost("/{id:guid}/mensagens", async (
+            Guid id,
+            PostFeedbackMessageRequest request,
+            FeedbackService service,
+            CancellationToken ct) =>
+        {
+            var dto = await service.AddMessageAsync(id, request, ct);
+            return dto is null ? Results.NotFound() : Results.Ok(dto);
+        });
+
+        group.MapPost("/{id:guid}/mensagens/{mensagemId:guid}/satisfacao", async (
+            Guid id,
+            Guid mensagemId,
+            RateFeedbackMessageRequest request,
+            FeedbackService service,
+            CancellationToken ct) =>
+        {
+            var dto = await service.RateMessageAsync(id, mensagemId, request, ct);
+            return dto is null ? Results.NotFound() : Results.Ok(dto);
+        });
+
         group.MapPost("/{id:guid}/leitura", async (Guid id, FeedbackService service, CancellationToken ct) =>
         {
             var dto = await service.MarkReplyReadAsync(id, ct);

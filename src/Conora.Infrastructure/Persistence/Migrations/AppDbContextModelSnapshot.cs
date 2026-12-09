@@ -2352,6 +2352,10 @@ namespace Conora.Infrastructure.Persistence.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
 
+                    b.Property<string>("Contexto")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -2707,6 +2711,100 @@ namespace Conora.Infrastructure.Persistence.Migrations
                     b.ToTable("workspace_subscriptions", (string)null);
                 });
 
+            modelBuilder.Entity("Conora.Domain.Entities.UserFeedbackMessage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Autor")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("AutorNome")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid?>("AutorUsuarioId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("LidaEm")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("LidoPorUsuarioId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("LidoPorUsuarioNome")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Texto")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserFeedbackId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserFeedbackId", "CreatedAt");
+
+                    b.ToTable("user_feedback_messages", (string)null);
+                });
+
+            modelBuilder.Entity("Conora.Domain.Entities.UserFeedbackMessageRating", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Nota")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MessageId", "UsuarioId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_user_feedback_message_ratings_Message_User")
+                        .HasFilter("\"DeletedAt\" IS NULL");
+
+                    b.ToTable("user_feedback_message_ratings", (string)null);
+                });
+
             modelBuilder.Entity("Conora.Domain.Entities.FamilyGroup", b =>
                 {
                     b.HasOne("Conora.Domain.Entities.User", null)
@@ -2803,6 +2901,34 @@ namespace Conora.Infrastructure.Persistence.Migrations
                         .HasForeignKey("UsuarioId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Conora.Domain.Entities.UserFeedbackMessage", b =>
+                {
+                    b.HasOne("Conora.Domain.Entities.UserFeedback", null)
+                        .WithMany("Messages")
+                        .HasForeignKey("UserFeedbackId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Conora.Domain.Entities.UserFeedbackMessageRating", b =>
+                {
+                    b.HasOne("Conora.Domain.Entities.UserFeedbackMessage", null)
+                        .WithMany("Ratings")
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Conora.Domain.Entities.UserFeedback", b =>
+                {
+                    b.Navigation("Messages");
+                });
+
+            modelBuilder.Entity("Conora.Domain.Entities.UserFeedbackMessage", b =>
+                {
+                    b.Navigation("Ratings");
                 });
 #pragma warning restore 612, 618
         }

@@ -34,7 +34,7 @@ public class UserFeedbackTests
         var svc = CreateService();
 
         var ex = await Assert.ThrowsAsync<ValidationException>(() =>
-            svc.CreateAsync(new CreateFeedbackRequest("Orçamento", "/orcamento", "Web", 0, "Comentário válido"), default));
+            svc.CreateAsync(new CreateFeedbackRequest("Orçamento", "/orcamento", "Web", 6, "Comentário válido"), default));
 
         Assert.True(ex.Errors.ContainsKey("nota"));
     }
@@ -69,6 +69,50 @@ public class UserFeedbackTests
         Assert.NotNull(result);
         Assert.Equal(FeedbackStatus.Respondido, result!.Status);
         Assert.Equal("Obrigado, vamos corrigir.", result.Resposta);
+        Assert.Contains(result.Mensagens, m => m.Autor == FeedbackAuthor.Suporte && m.Texto == "Obrigado, vamos corrigir.");
+    }
+
+    [Fact]
+    public async Task CreateAsync_accepts_message_without_stars()
+    {
+        var svc = CreateService();
+
+        var dto = await svc.CreateAsync(
+            new CreateFeedbackRequest("Raio-X", "/raio-x", "Web", 0, "O filtro escondeu o gráfico", "Mês dezembro. Filtro Dívidas."),
+            default);
+
+        Assert.Equal(FeedbackStatus.Novo, dto.Status);
+        Assert.Equal("O filtro escondeu o gráfico", dto.Comentario);
+        Assert.Single(dto.Mensagens);
+        Assert.Equal(FeedbackAuthor.Usuario, dto.Mensagens[0].Autor);
+    }
+
+    [Fact]
+    public void Follow_up_after_reply_goes_back_to_em_analise()
+    {
+        var feedback = UserFeedback.Create(Guid.NewGuid(), "Ana", "Raio-X", "/raio-x", "Web", 0, "O gráfico sumiu");
+        feedback.AddUserMessage("O gráfico sumiu", DateTime.UtcNow);
+        feedback.Reply(Guid.NewGuid(), "Suporte", "Já estamos vendo.", DateTime.UtcNow);
+
+        feedback.AddUserMessage("Ainda some", DateTime.UtcNow);
+
+        Assert.Equal(FeedbackStatus.Lido, feedback.Status);
+        Assert.Equal(3, feedback.Messages.Count);
+    }
+
+    [Fact]
+    public void Support_reply_can_be_rated_once()
+    {
+        var usuarioId = Guid.NewGuid();
+        var feedback = UserFeedback.Create(usuarioId, "Ana", "Raio-X", "/raio-x", "Web", 0, "O gráfico sumiu");
+        feedback.Reply(Guid.NewGuid(), "Suporte", "Corrigido.", DateTime.UtcNow);
+        var message = feedback.Messages.Single(m => m.Autor == FeedbackAuthor.Suporte);
+
+        message.Rate(usuarioId, 5);
+        message.Rate(usuarioId, 4);
+
+        Assert.Equal(4, message.RatingFrom(usuarioId));
+        Assert.Single(message.Ratings);
     }
 
     private static FeedbackService CreateService()
@@ -154,6 +198,12 @@ public class UserFeedbackTests
             => Task.FromResult<IReadOnlyList<UserFeedback>>(_items.Where(f => f.UsuarioId == usuarioId).Take(take).ToList());
         public Task<UserFeedback?> GetMineAsync(Guid id, Guid usuarioId, CancellationToken ct = default)
             => Task.FromResult(_items.FirstOrDefault(f => f.Id == id && f.UsuarioId == usuarioId));
+        public Task<UserFeedback?> GetMineTrackedAsync(Guid id, Guid usuarioId, CancellationToken ct = default)
+            => GetMineAsync(id, usuarioId, ct);
+        public Task<IReadOnlyList<UserFeedbackMessage>> ListMessagesAdminAsync(Guid feedbackId, CancellationToken ct = default)
+            => Task.FromResult<IReadOnlyList<UserFeedbackMessage>>(
+                _items.FirstOrDefault(f => f.Id == feedbackId)?.Messages.ToList() ?? []);
+        public void MarkInserted(ModelBase entity) { }
         public Task<UserFeedback?> GetMineWithReplyAsync(Guid id, Guid usuarioId, CancellationToken ct = default)
             => Task.FromResult(_items.FirstOrDefault(f => f.Id == id && f.UsuarioId == usuarioId && f.Resposta != null));
         public Task<IReadOnlyList<UserFeedback>> ListAdminAsync(
@@ -171,6 +221,19 @@ public class UserFeedbackTests
             var entity = _items.FirstOrDefault(f => f.Id == id);
             entity?.MarkReadByAdmin(adminId, adminNome, when);
             return Task.FromResult(entity);
+        }
+
+        public Task MarkUserMessagesReadAdminAsync(
+            Guid feedbackId, Guid adminId, string adminNome, DateTime when, CancellationToken ct = default)
+        {
+            var entity = _items.FirstOrDefault(f => f.Id == feedbackId);
+            if (entity is not null)
+            {
+                foreach (var message in entity.Messages.Where(m => m.Autor == FeedbackAuthor.Usuario))
+                    message.MarkReadBy(adminId, adminNome, when);
+            }
+
+            return Task.CompletedTask;
         }
 
         public Task<UserFeedback?> ReplyAdminAsync(
