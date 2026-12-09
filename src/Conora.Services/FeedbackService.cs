@@ -19,6 +19,7 @@ public sealed class FeedbackService
     private readonly PushNotificationService? _push;
     private readonly IConfiguration? _config;
     private readonly ILogger<FeedbackService>? _logger;
+    private readonly ISlackNotifier? _slack;
 
     public FeedbackService(
         IUserFeedbackRepository feedbacks,
@@ -28,7 +29,8 @@ public sealed class FeedbackService
         IEmailSender? email = null,
         PushNotificationService? push = null,
         IConfiguration? config = null,
-        ILogger<FeedbackService>? logger = null)
+        ILogger<FeedbackService>? logger = null,
+        ISlackNotifier? slack = null)
     {
         _feedbacks = feedbacks;
         _users = users;
@@ -38,6 +40,7 @@ public sealed class FeedbackService
         _push = push;
         _config = config;
         _logger = logger;
+        _slack = slack;
     }
 
     public async Task<FeedbackResponse> CreateAsync(CreateFeedbackRequest request, CancellationToken ct)
@@ -69,6 +72,7 @@ public sealed class FeedbackService
         entity.AddUserMessage(comentario, DateTime.UtcNow);
         await _feedbacks.AddAsync(entity, ct);
         await _uow.SaveChangesAsync(ct);
+        await NotifySlackAsync(entity, ct);
         return ToResponse(entity);
     }
 
@@ -244,6 +248,41 @@ public sealed class FeedbackService
         {
             _logger?.LogWarning(ex, "Feedback reply push failed for {UserId}.", user.Id);
         }
+    }
+
+    private async Task NotifySlackAsync(UserFeedback feedback, CancellationToken ct)
+    {
+        if (_slack is null)
+            return;
+        try
+        {
+            var when = feedback.CreatedAt == default ? DateTime.UtcNow : feedback.CreatedAt;
+            await _slack.NotifyNewFeedbackAsync(
+                new SlackFeedbackNotice(
+                    feedback.UsuarioNome,
+                    when,
+                    feedback.Modulo,
+                    feedback.Rota,
+                    feedback.Contexto,
+                    feedback.Comentario,
+                    FeedbackOpenUrl(feedback.Id)),
+                ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger?.LogWarning(ex, "Slack notice failed for feedback {FeedbackId}.", feedback.Id);
+        }
+    }
+
+    private string FeedbackOpenUrl(Guid id)
+    {
+        var env = _config?["ASPNETCORE_ENVIRONMENT"];
+        if (string.IsNullOrWhiteSpace(env))
+            env = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT");
+        var origin = string.Equals(env, "Development", StringComparison.OrdinalIgnoreCase)
+            ? "http://localhost:5175"
+            : PublicWebBase();
+        return $"{origin}/app/console/feedback/{id}";
     }
 
     private string PublicWebBase()

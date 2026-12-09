@@ -153,6 +153,23 @@ public static class ConsoleEndpoints
             return Results.NoContent();
         }).WithTags("Journey").RequireAuthorization();
 
+        app.MapPost("/console/slack/test", async (HttpContext http, ISlackNotifier slack, CancellationToken ct) =>
+        {
+            if (!IsConsoleOperator(http))
+                return Forbidden();
+
+            var sent = await slack.NotifyNewFeedbackAsync(
+                new SlackFeedbackNotice(
+                    "Teste do Conora",
+                    DateTime.UtcNow,
+                    "Raio-X",
+                    "/raio-x",
+                    "Exemplo de contexto da tela.",
+                    "Mensagem de teste do aviso no Slack."),
+                ct);
+            return Results.Ok(new { configured = slack.IsConfigured, sent });
+        }).WithTags("Console").RequireAuthorization();
+
         var feedback = app.MapGroup("/console/feedback").WithTags("Console").RequireAuthorization();
 
         feedback.MapGet("/", async (

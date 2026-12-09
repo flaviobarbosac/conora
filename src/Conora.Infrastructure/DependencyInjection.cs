@@ -5,6 +5,7 @@ using Conora.Infrastructure.Maps;
 using Conora.Infrastructure.Email;
 using Conora.Infrastructure.Persistence;
 using Conora.Infrastructure.Push;
+using Conora.Infrastructure.Slack;
 using Conora.Infrastructure.Security;
 using Conora.Infrastructure.Telemetry;
 using Microsoft.EntityFrameworkCore;
@@ -66,6 +67,8 @@ public static class DependencyInjection
             client.Timeout = TimeSpan.FromSeconds(30);
         });
         services.Configure<FcmOptions>(configuration.GetSection(FcmOptions.SectionName));
+        services.Configure<SlackOptions>(configuration.GetSection(SlackOptions.SectionName));
+        services.AddHttpClient<ISlackNotifier, SlackNotificationService>(client => client.Timeout = TimeSpan.FromSeconds(10));
         services.AddSingleton<IPushNotificationSender, FcmPushNotificationSender>();
         var health = services.AddHealthChecks()
             .AddCheck("self", () => HealthCheckResult.Healthy(), tags: new[] { "live" })
