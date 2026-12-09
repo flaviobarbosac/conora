@@ -28,18 +28,6 @@ public static class DashboardEndpoints
         // Exports stay available in read-only mode (spec v1.1 §4).
         var export = app.MapGroup("/export").WithTags("Export").RequireAuthorization();
 
-        export.MapGet("/entries", async (DashboardService service, CancellationToken ct, string? competenceYm = null) =>
-        {
-            var file = await service.ExportEntriesAsync(competenceYm, ct);
-            return Results.File(file.Content, file.ContentType, file.FileName);
-        });
-
-        export.MapGet("/summary/{competenceYm}", async (string competenceYm, DashboardService service, CancellationToken ct) =>
-        {
-            var file = await service.ExportSummaryAsync(competenceYm, ct);
-            return Results.File(file.Content, file.ContentType, file.FileName);
-        });
-
         export.MapGet("/report/{competenceYm}", async (string competenceYm, DashboardService service, CancellationToken ct) =>
         {
             var file = await service.ExportReportXlsxAsync(competenceYm, ct);
