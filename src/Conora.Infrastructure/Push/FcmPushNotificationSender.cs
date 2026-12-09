@@ -11,6 +11,10 @@ namespace Conora.Infrastructure.Push;
 /// <summary>Sends device pushes through Firebase Cloud Messaging HTTP v1 when credentials are set.</summary>
 public sealed class FcmPushNotificationSender : IPushNotificationSender
 {
+    private const string BrandColor = "#375984";
+    private const string SmallIcon = "ic_stat_conora";
+    private const string LogoUrl = "https://conora.com.br/app/brand/pwa-192.png";
+
     private static readonly object AppLock = new();
     private static bool _appReady;
 
@@ -61,8 +65,17 @@ public sealed class FcmPushNotificationSender : IPushNotificationSender
                 Tokens = batch.ToList(),
                 Notification = new Notification
                 {
-                    Title = message.Title,
-                    Body = message.Body
+                    Title = BrandTitle(message.Title),
+                    Body = message.Body,
+                    ImageUrl = LogoUrl
+                },
+                Android = new AndroidConfig
+                {
+                    Notification = new AndroidNotification
+                    {
+                        Icon = SmallIcon,
+                        Color = BrandColor
+                    }
                 },
                 Data = message.Data is null
                     ? null
@@ -140,6 +153,14 @@ public sealed class FcmPushNotificationSender : IPushNotificationSender
                 return false;
             }
         }
+    }
+
+    private static string BrandTitle(string title)
+    {
+        var trimmed = title.Trim();
+        if (trimmed.Contains("Conora", StringComparison.OrdinalIgnoreCase))
+            return trimmed;
+        return $"Conora · {trimmed}";
     }
 
     private static bool IsInvalidToken(FirebaseMessagingException? ex)

@@ -28,6 +28,7 @@ public static class ConoraEmailCatalog
             HotmartRelease("Maria"),
             FamilyInvite("João", $"{root}/app/grupo/convite/exemplo", new DateTime(2026, 12, 7, 18, 0, 0, DateTimeKind.Utc)),
             FamilyJoined("Maria", "maria@exemplo.com"),
+            FeedbackReply("Maria", "Raio-X", "Estamos vendo o que aconteceu nessa tela.", $"{root}/app/feedbacks?aberto=exemplo"),
             BudgetOwner("João", $"{root}/app/grupo/owner/exemplo"),
             DataReady($"{root}/app/meus-dados/exemplo", "07/12/2026"),
             Deletion(),
@@ -332,6 +333,25 @@ public static class ConoraEmailCatalog
         {
             Preheader = "Novo membro no grupo familiar.",
         });
+
+    public static ConoraEmail FeedbackReply(string name, string module, string reply, string link)
+    {
+        var lines = reply
+            .Replace("\r\n", "\n")
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var paragraphs = new List<string> { $"{name}, há um retorno sobre {module}." };
+        paragraphs.AddRange(lines.Length == 0 ? [reply] : lines);
+        return new(
+            "feedback-resposta",
+            "Resposta ao feedback",
+            "Há uma resposta ao seu feedback no Conora",
+            new EmailContent("Resposta ao seu feedback", paragraphs)
+            {
+                Preheader = "Você recebeu um retorno no Conora.",
+                ActionLabel = "Abrir no aplicativo",
+                ActionUrl = link,
+            });
+    }
 
     public static ConoraEmail BudgetOwner(string fromName, string link) => new(
         "responsavel-orcamento",

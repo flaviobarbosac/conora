@@ -66,6 +66,8 @@ public class AppDbContext : DbContext
     public DbSet<ReceiptIntake> ReceiptIntakes => Set<ReceiptIntake>();
     public DbSet<HotmartCoursePurchase> HotmartCoursePurchases => Set<HotmartCoursePurchase>();
     public DbSet<UserFeedback> UserFeedbacks => Set<UserFeedback>();
+    public DbSet<UserFeedbackMessage> UserFeedbackMessages => Set<UserFeedbackMessage>();
+    public DbSet<UserFeedbackMessageRating> UserFeedbackMessageRatings => Set<UserFeedbackMessageRating>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -102,6 +104,8 @@ public class AppDbContext : DbContext
         TenantFilter<DevicePushToken>(modelBuilder);
         TenantFilter<ReceiptIntake>(modelBuilder);
         TenantFilter<UserFeedback>(modelBuilder);
+        TenantFilter<UserFeedbackMessage>(modelBuilder);
+        TenantFilter<UserFeedbackMessageRating>(modelBuilder);
         MonthScopedFilter<AlertSeen>(modelBuilder);
     }
 

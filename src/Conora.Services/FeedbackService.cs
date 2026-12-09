@@ -4,6 +4,8 @@ using Conora.Domain.Exceptions;
 using Conora.Domain.Ports;
 using Conora.Repository.Interface;
 using Conora.Services.Contracts;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 
 namespace Conora.Services;
 
@@ -13,17 +15,29 @@ public sealed class FeedbackService
     private readonly IUserRepository _users;
     private readonly IUnitOfWork _uow;
     private readonly ITenantContext _tenant;
+    private readonly IEmailSender? _email;
+    private readonly PushNotificationService? _push;
+    private readonly IConfiguration? _config;
+    private readonly ILogger<FeedbackService>? _logger;
 
     public FeedbackService(
         IUserFeedbackRepository feedbacks,
         IUserRepository users,
         IUnitOfWork uow,
-        ITenantContext tenant)
+        ITenantContext tenant,
+        IEmailSender? email = null,
+        PushNotificationService? push = null,
+        IConfiguration? config = null,
+        ILogger<FeedbackService>? logger = null)
     {
         _feedbacks = feedbacks;
         _users = users;
         _uow = uow;
         _tenant = tenant;
+        _email = email;
+        _push = push;
+        _config = config;
+        _logger = logger;
     }
 
     public async Task<FeedbackResponse> CreateAsync(CreateFeedbackRequest request, CancellationToken ct)
@@ -39,7 +53,7 @@ public sealed class FeedbackService
         if (comentario.Length > 2000)
             throw new ValidationException("comentario", "Comentário deve ter no máximo 2000 caracteres.");
 
-        if (request.Nota is < 1 or > 5)
+        if (request.Nota is < 0 or > 5)
             throw new ValidationException("nota", "Nota deve ser entre 1 e 5.");
 
         var user = await _users.GetByIdAsync(usuarioId, ct)
@@ -51,7 +65,47 @@ public sealed class FeedbackService
 
         var nome = string.IsNullOrWhiteSpace(user.Name) ? user.Email : user.Name;
         var entity = UserFeedback.Create(usuarioId, nome, modulo, rota, request.Plataforma ?? "Web", request.Nota, comentario);
+        entity.SetContexto(request.Contexto);
+        entity.AddUserMessage(comentario, DateTime.UtcNow);
         await _feedbacks.AddAsync(entity, ct);
+        await _uow.SaveChangesAsync(ct);
+        return ToResponse(entity);
+    }
+
+    public async Task<FeedbackResponse?> AddMessageAsync(Guid id, PostFeedbackMessageRequest request, CancellationToken ct)
+    {
+        var usuarioId = RequireUserId();
+        var texto = (request.Texto ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(texto))
+            throw new ValidationException("texto", "Mensagem é obrigatória.");
+        if (texto.Length > 2000)
+            throw new ValidationException("texto", "Mensagem deve ter no máximo 2000 caracteres.");
+
+        var entity = await _feedbacks.GetMineTrackedAsync(id, usuarioId, ct);
+        if (entity is null)
+            return null;
+
+        var message = entity.AddUserMessage(texto, DateTime.UtcNow);
+        _feedbacks.MarkInserted(message);
+        await _uow.SaveChangesAsync(ct);
+        return ToResponse(entity);
+    }
+
+    public async Task<FeedbackResponse?> RateMessageAsync(
+        Guid id, Guid messageId, RateFeedbackMessageRequest request, CancellationToken ct)
+    {
+        var usuarioId = RequireUserId();
+        if (request.Nota is < 1 or > 5)
+            throw new ValidationException("nota", "Nota deve ser entre 1 e 5.");
+
+        var entity = await _feedbacks.GetMineTrackedAsync(id, usuarioId, ct);
+        var message = entity?.Messages.FirstOrDefault(m => m.Id == messageId && m.Autor == FeedbackAuthor.Suporte);
+        if (entity is null || message is null)
+            return null;
+
+        var rating = message.Rate(usuarioId, request.Nota);
+        if (rating.CreatedAt == default)
+            _feedbacks.MarkInserted(rating);
         await _uow.SaveChangesAsync(ct);
         return ToResponse(entity);
     }
@@ -95,7 +149,7 @@ public sealed class FeedbackService
     {
         var items = await _feedbacks.ListAdminAsync(
             usuarioId, status, from, to, modulo, nota, notaMin, take, ct);
-        return items.Select(ToConsoleResponse).ToList();
+        return items.Select(item => ToConsoleResponse(item)).ToList();
     }
 
     public async Task<IReadOnlyList<ConsoleFeedbackUsuarioOption>> ListAdminUsuariosAsync(CancellationToken ct)
@@ -115,10 +169,13 @@ public sealed class FeedbackService
             return null;
 
         // Cross-tenant write: ExecuteUpdate bypasses StampTenant (same pattern as family join).
+        var when = DateTime.UtcNow;
         if (entity.Status == FeedbackStatus.Novo)
-            entity = await _feedbacks.MarkReadAdminAsync(id, adminId, adminNome, DateTime.UtcNow, ct) ?? entity;
+            entity = await _feedbacks.MarkReadAdminAsync(id, adminId, adminNome, when, ct) ?? entity;
 
-        return ToConsoleResponse(entity);
+        await _feedbacks.MarkUserMessagesReadAdminAsync(id, adminId, adminNome, when, ct);
+        var messages = await _feedbacks.ListMessagesAdminAsync(id, ct);
+        return ToConsoleResponse(entity, messages);
     }
 
     public async Task<ConsoleFeedbackResponse?> ReplyAdminAsync(
@@ -135,7 +192,69 @@ public sealed class FeedbackService
             throw new ValidationException("resposta", "Resposta deve ter no máximo 2000 caracteres.");
 
         var entity = await _feedbacks.ReplyAdminAsync(id, adminId, adminNome, resposta, DateTime.UtcNow, ct);
-        return entity is null ? null : ToConsoleResponse(entity);
+        if (entity is null)
+            return null;
+        await NotifyReplyAsync(entity, resposta, ct);
+        var messages = await _feedbacks.ListMessagesAdminAsync(id, ct);
+        return ToConsoleResponse(entity, messages);
+    }
+
+    private async Task NotifyReplyAsync(UserFeedback feedback, string resposta, CancellationToken ct)
+    {
+        if (_email is null && _push is null)
+            return;
+
+        var user = await _users.FindActiveByIdAsync(feedback.UsuarioId, ct);
+        if (user is null)
+            return;
+
+        var route = $"/feedbacks?aberto={feedback.Id}";
+        var link = $"{PublicWebBase()}/app{route}";
+        if (_email is not null && user.EmailsEnabled && !string.IsNullOrWhiteSpace(user.Email))
+        {
+            try
+            {
+                var mail = ConoraEmailCatalog.FeedbackReply(user.Name, feedback.Modulo, resposta, link);
+                await _email.SendAsync(user.Email, mail.Subject, mail.Content, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger?.LogWarning(ex, "Feedback reply e-mail failed for {UserId}.", user.Id);
+            }
+        }
+
+        if (_push is null)
+            return;
+
+        try
+        {
+            await _push.SendAsync(
+                new SendPushRequest(
+                    "Resposta do Conora",
+                    $"Você recebeu um retorno sobre {feedback.Modulo}.",
+                    new Dictionary<string, string>
+                    {
+                        ["type"] = "feedback_reply",
+                        ["route"] = route
+                    },
+                    [user.Id]),
+                ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger?.LogWarning(ex, "Feedback reply push failed for {UserId}.", user.Id);
+        }
+    }
+
+    private string PublicWebBase()
+    {
+        var configured = _config?["App:PublicWebUrl"];
+        if (!string.IsNullOrWhiteSpace(configured))
+            return configured.TrimEnd('/');
+        var cors = _config?["Cors:Origins:0"];
+        if (!string.IsNullOrWhiteSpace(cors))
+            return cors.TrimEnd('/');
+        return "https://conora.com.br";
     }
 
     private Guid RequireUserId()
@@ -153,9 +272,13 @@ public sealed class FeedbackService
         f.CreatedAt,
         f.Resposta,
         f.RespondidoEm,
-        f.RespostaLidaEm);
+        f.RespostaLidaEm,
+        f.Status,
+        ToMessages(f.UsuarioId, f.Messages));
 
-    private static ConsoleFeedbackResponse ToConsoleResponse(UserFeedback f) => new(
+    private static ConsoleFeedbackResponse ToConsoleResponse(
+        UserFeedback f,
+        IReadOnlyList<UserFeedbackMessage>? messages = null) => new(
         f.Id,
         f.UsuarioId,
         f.UsuarioNome,
@@ -172,5 +295,42 @@ public sealed class FeedbackService
         f.Resposta,
         f.RespondidoPorUsuarioId,
         f.RespondidoPorUsuarioNome,
-        f.RespondidoEm);
+        f.RespondidoEm,
+        f.Contexto,
+        ToConsoleMessages(messages ?? f.Messages));
+
+    private static IReadOnlyList<FeedbackMessageResponse> ToConsoleMessages(
+        IEnumerable<UserFeedbackMessage>? messages)
+        => (messages ?? [])
+            .Where(m => m.DeletedAt is null)
+            .OrderBy(m => m.CreatedAt)
+            .ThenBy(m => m.Autor)
+            .Select(m => new FeedbackMessageResponse(
+                m.Id,
+                m.Autor,
+                m.AutorNome,
+                m.Texto,
+                m.CreatedAt == default ? DateTime.UtcNow : m.CreatedAt,
+                m.RatingFrom(m.UsuarioId),
+                m.LidaEm,
+                m.LidoPorUsuarioNome))
+            .ToList();
+
+    private static IReadOnlyList<FeedbackMessageResponse> ToMessages(
+        Guid ownerId,
+        IEnumerable<UserFeedbackMessage>? messages)
+        => (messages ?? [])
+            .Where(m => m.DeletedAt is null)
+            .OrderBy(m => m.CreatedAt)
+            .ThenBy(m => m.Autor)
+            .Select(m => new FeedbackMessageResponse(
+                m.Id,
+                m.Autor,
+                m.AutorNome,
+                m.Texto,
+                m.CreatedAt == default ? DateTime.UtcNow : m.CreatedAt,
+                m.RatingFrom(ownerId),
+                m.LidaEm,
+                m.LidoPorUsuarioNome))
+            .ToList();
 }

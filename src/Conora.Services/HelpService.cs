@@ -306,7 +306,7 @@ public sealed class HelpService
                 new("Resumo do mês", "Renda, despesas e resultado da competência."),
                 new("Por categoria", "Quanto foi gasto em cada categoria."),
                 new("Comparação", "Diferença em relação ao mês anterior."),
-                new("Exportar CSV", "Baixa o movimento ou o resumo em planilha."),
+                new("Exportar relatório", "Baixa o relatório do mês em XLSX, com o resumo e os lançamentos."),
                 new("LGPD", "Exportar seus dados ou excluir a conta.")
             ]),
 

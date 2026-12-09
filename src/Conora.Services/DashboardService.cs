@@ -1,6 +1,4 @@
-﻿using System.Globalization;
-using System.Text;
-using Conora.Domain.Entities;
+﻿using Conora.Domain.Entities;
 using Conora.Domain.Enums;
 using Conora.Domain.Ports;
 using Conora.Domain.Services;
@@ -124,74 +122,6 @@ public sealed class DashboardService
             previous.Income - previous.Expense);
     }
 
-    private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
-
-    /// <summary>CSV of the month's movement (all entries when no competence is given). Read-only, allowed in read-only plans.</summary>
-    public async Task<ExportFile> ExportEntriesAsync(string? competenceYm, CancellationToken ct)
-    {
-        var ym = string.IsNullOrWhiteSpace(competenceYm) ? null : Competence.Require(competenceYm);
-        if (ym is not null)
-            _scope.Ensure(ym);
-        var entries = await _repo.ListAsync<Entry>(e => ym == null || e.CompetenceYm == ym, ct);
-        var categories = (await _categories.ListAsync(null, true, true, ct)).ToDictionary(c => c.Id, c => c.Name);
-        var accounts = (await _repo.ListAsync<Account>(null, ct)).ToDictionary(a => a.Id, a => a.Name);
-        var members = (await _repo.ListAsync<FamilyMember>(null, ct)).ToDictionary(m => m.Id, m => m.Name);
-
-        var sb = new StringBuilder();
-        AppendConoraHeader(sb, ym ?? Competence.TodayYm());
-        sb.AppendLine("Data;Competência;Tipo;Valor;Conta;Conta destino;Categoria;Membro;Descrição");
-        foreach (var e in entries.OrderBy(e => e.OccurredAt))
-        {
-            var categoryName = e.CategoryId is Guid k ? categories.GetValueOrDefault(k) : null;
-            sb.AppendLine(string.Join(';',
-                e.OccurredAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                e.CompetenceYm,
-                TypeLabel(e.Type),
-                MoneyCsv(e.Amount),
-                Cell(e.AccountId is Guid a ? accounts.GetValueOrDefault(a) : null),
-                Cell(e.ContraAccountId is Guid c ? accounts.GetValueOrDefault(c) : null),
-                Cell(categoryName),
-                Cell(e.MemberId is Guid m ? members.GetValueOrDefault(m) : null),
-                Cell(EntryDescription(e.Description, categoryName))));
-        }
-
-        return ToFile($"movimento-{ym ?? "completo"}.csv", sb.ToString());
-    }
-
-    public async Task<ExportFile> ExportSummaryAsync(string competenceYm, CancellationToken ct)
-    {
-        var ym = Competence.Require(competenceYm);
-        var report = await GetReportAsync(ym, ct);
-        var s = report.Summary;
-        var entries = await _repo.ListAsync<Entry>(e => e.CompetenceYm == ym, ct);
-        var categories = (await _categories.ListAsync(null, true, true, ct)).ToDictionary(c => c.Id, c => c.Name);
-
-        var sb = new StringBuilder();
-        AppendConoraHeader(sb, ym);
-        sb.AppendLine("Item;Valor");
-        void Line(string label, decimal value) => sb.AppendLine($"{label};{MoneyCsv(value)}");
-        Line("Renda", s.IncomeTotal);
-        Line("Despesa", s.ExpenseTotal);
-        Line("Resultado", s.Result);
-        Line("Contribuições/Doações", s.ContributionsTotal);
-        Line("Compras no cartão", s.CardPurchasesTotal);
-        Line("Aportes em projetos", s.ProjectContributionsTotal);
-        sb.AppendLine();
-        sb.AppendLine("Data;Tipo;Categoria;Descrição;Valor");
-        foreach (var e in entries.OrderBy(e => e.OccurredAt))
-        {
-            var categoryName = e.CategoryId is Guid k ? categories.GetValueOrDefault(k) : null;
-            sb.AppendLine(string.Join(';',
-                e.OccurredAt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                TypeLabel(e.Type),
-                Cell(categoryName),
-                Cell(EntryDescription(e.Description, categoryName)),
-                MoneyCsv(e.Amount)));
-        }
-
-        return ToFile($"resumo-{ym}.csv", sb.ToString());
-    }
-
     public async Task<ExportFile> ExportReportXlsxAsync(string competenceYm, CancellationToken ct)
     {
         var ym = Competence.Require(competenceYm);
@@ -225,15 +155,6 @@ public sealed class DashboardService
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             bytes);
     }
-
-    internal static void AppendConoraHeader(StringBuilder sb, string competenceYm)
-    {
-        sb.AppendLine("Conora");
-        sb.AppendLine(ReportWorkbookBuilder.Title(competenceYm));
-        sb.AppendLine();
-    }
-
-    internal static string MoneyCsv(decimal value) => value.ToString("0.00", PtBr);
 
     internal static string EntryDescription(string? description, string? categoryName)
     {
@@ -514,23 +435,4 @@ public sealed class DashboardService
         _ => percent is null ? $"{subject}: gasto sem valor planejado." : $"{subject}: {percent:0.#}% usado. Limite ultrapassado."
     };
 
-    /// <summary>Neutralizes spreadsheet formula injection and CSV delimiters in free text.</summary>
-    private static string Cell(string? value)
-    {
-        if (string.IsNullOrEmpty(value))
-            return string.Empty;
-
-        var text = value.Replace('\r', ' ').Replace('\n', ' ');
-        if ("=+-@\t".Contains(text[0]))
-            text = "'" + text;
-
-        return text.Contains(';') || text.Contains('"') ? $"\"{text.Replace("\"", "\"\"")}\"" : text;
-    }
-
-    private static ExportFile ToFile(string name, string csv)
-    {
-        var preamble = Encoding.UTF8.GetPreamble();
-        var body = Encoding.UTF8.GetBytes(csv);
-        return new ExportFile(name, "text/csv; charset=utf-8", preamble.Concat(body).ToArray());
-    }
 }
