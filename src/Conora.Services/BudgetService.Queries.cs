@@ -201,14 +201,15 @@ public async Task<BudgetResponse> GetAsync(string competenceYm, CancellationToke
         var totalPlanned = displayLines.Sum(l => l.PlannedAmount);
         var totalActual = actuals.Values.Sum();
         var receivedIncome = await GetReceivedIncomeAsync(ym, userIds, multi, scope, ct);
+        var openingBalance = await GetOpeningBalanceAsync(ym, scope, ct);
         var monthResult = MonthBalance.FromReceived(
             receivedIncome,
             sections.First(s => s.Section == CategorySection.Discount).ActualAmount,
             sections.First(s => s.Section == CategorySection.Debt).ActualAmount,
             sections.First(s => s.Section == CategorySection.LifeProject).ActualAmount,
             sections.First(s => s.Section == CategorySection.Essential).ActualAmount,
-            sections.First(s => s.Section == CategorySection.Social).ActualAmount);
-        var (priorEffect, sequenceBalance) = await ResolveSequenceAsync(ym, monthResult, scope, ct);
+            sections.First(s => s.Section == CategorySection.Social).ActualAmount,
+            openingBalance);
         return new BudgetResponse(
             ym,
             mode,
@@ -224,8 +225,9 @@ public async Task<BudgetResponse> GetAsync(string competenceYm, CancellationToke
             scope,
             canEdit,
             scope == SharingScope.Family ? ownerId : null,
-            priorEffect,
-            sequenceBalance);
+            0m,
+            monthResult,
+            openingBalance);
     }
 
 public async Task<CategoryMemberBreakdownResponse> GetCategoryBreakdownAsync(

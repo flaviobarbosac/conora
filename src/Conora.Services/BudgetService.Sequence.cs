@@ -86,6 +86,51 @@ public sealed partial class BudgetService
         return entryMonths.Concat(purchaseMonths).ToHashSet(StringComparer.Ordinal);
     }
 
+    /// <summary>
+    /// Opening balance of a competence is the closing balance of the previous month,
+    /// only when that previous month is closed (chained across consecutive closed months).
+    /// Calculated per sharing scope (Family or Personal) so views never mix.
+    /// </summary>
+    public async Task<decimal> GetOpeningBalanceAsync(
+        string competenceYm,
+        SharingScope? sharingScope,
+        CancellationToken ct)
+    {
+        var ym = Competence.Require(competenceYm);
+        var scope = await _family.ResolveSharingScopeAsync(sharingScope, ct);
+        var closedMonths = await ListClosedMonthsAsync(scope, ct);
+        if (closedMonths.Count == 0)
+            return 0m;
+
+        var chain = new List<string>();
+        var cursor = Competence.AddMonths(ym, -1);
+        for (var i = 0; i < 120 && closedMonths.Contains(cursor); i++)
+        {
+            chain.Add(cursor);
+            cursor = Competence.AddMonths(cursor, -1);
+        }
+
+        if (chain.Count == 0)
+            return 0m;
+
+        decimal total = 0m;
+        foreach (var month in chain)
+            total += await OwnResultAsync(month, scope, ct);
+
+        return total;
+    }
+
+    private async Task<HashSet<string>> ListClosedMonthsAsync(SharingScope scope, CancellationToken ct)
+    {
+        var selfId = _family.RequireUserId();
+        var lockUserId = scope == SharingScope.Family
+            ? await _family.GetBudgetOwnerUsuarioIdAsync(ct) ?? selfId
+            : selfId;
+        var locks = await _repo.ListForUsuariosAsync<MonthLock>(
+            [lockUserId], m => m.IsClosed, ct);
+        return locks.Select(m => m.CompetenceYm).ToHashSet(StringComparer.Ordinal);
+    }
+
     private async Task<decimal> OwnResultAsync(string ym, SharingScope scope, CancellationToken ct)
     {
         var userIds = await _family.GetReadableUsuarioIdsAsync(ct, scope);

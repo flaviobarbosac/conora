@@ -106,23 +106,31 @@ public sealed partial class BudgetService
             .ToList();
 
         var receivedByMonth = await GetReceivedIncomeByMonthAsync(months, userIds, multi, ct);
-        var totals = months.Select(ym =>
+        var closedMonths = await ListClosedMonthsAsync(scope, ct);
+        var janOpening = await GetOpeningBalanceAsync(months[0], scope, ct);
+        var totals = new List<BudgetYearMonthCell>(months.Count);
+        var runningOpening = janOpening;
+        for (var i = 0; i < months.Count; i++)
         {
+            var ym = months[i];
+            var opening = i == 0 ? janOpening : (closedMonths.Contains(months[i - 1]) ? runningOpening : 0m);
             var received = receivedByMonth.GetValueOrDefault(ym);
-            var monthResult = MonthBalance.FromReceived(
+            var ownResult = MonthBalance.FromReceived(
                 received,
                 ActualOf(ym, CategorySection.Discount),
                 ActualOf(ym, CategorySection.Debt),
                 ActualOf(ym, CategorySection.LifeProject),
                 ActualOf(ym, CategorySection.Essential),
                 ActualOf(ym, CategorySection.Social));
-            return new BudgetYearMonthCell(
+            totals.Add(new BudgetYearMonthCell(
                 ym,
                 plannedByMonth[ym].Values.Sum(),
                 actualByMonth[ym].Values.Sum(),
                 received,
-                monthResult);
-        }).ToList();
+                ownResult,
+                opening));
+            runningOpening = opening + ownResult;
+        }
 
         decimal ActualOf(string monthYm, CategorySection section)
         {

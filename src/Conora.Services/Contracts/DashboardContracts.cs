@@ -34,6 +34,7 @@ public sealed record MonthlyReportResponse(
     string PreviousYm,
     decimal PreviousExpenseTotal,
     decimal ExpenseDelta,
-    decimal PreviousResult);
+    decimal PreviousResult,
+    IReadOnlyList<ReportEntryRow>? Entries = null);
 
 public sealed record ExportFile(string FileName, string ContentType, byte[] Content);
