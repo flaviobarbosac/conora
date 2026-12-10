@@ -24,6 +24,9 @@ public static class ReportWorkbookBuilder
     private static readonly XLColor White = XLColor.FromHtml("#ffffff");
     private static readonly XLColor Ink = XLColor.FromHtml("#172638");
 
+    // OOXML number formats are stored in invariant form (',' thousands, '.' decimal); Excel localizes them.
+    private const string MoneyFormat = "R$ #,##0.00";
+
     public static byte[] Build(
         string competenceYm,
         MonthlyReportResponse report,
@@ -100,7 +103,7 @@ public static class ReportWorkbookBuilder
             Text(ws.Cell(r, 3), entry.Type);
             var amount = ws.Cell(r, 4);
             amount.Value = entry.Amount;
-            amount.Style.NumberFormat.Format = "R$ #.##0,00";
+            amount.Style.NumberFormat.Format = MoneyFormat;
             amount.Style.Font.FontColor = Ink;
             Text(ws.Cell(r, 5), entry.Account);
             Text(ws.Cell(r, 6), entry.DestinationAccount);
@@ -149,7 +152,7 @@ public static class ReportWorkbookBuilder
         Text(ws.Cell(row, 1), label);
         var amount = ws.Cell(row, 2);
         amount.Value = value;
-        amount.Style.NumberFormat.Format = "R$ #.##0,00";
+        amount.Style.NumberFormat.Format = MoneyFormat;
         amount.Style.Font.FontColor = Ink;
         return row + 1;
     }

@@ -140,14 +140,18 @@ public sealed class DashboardService
 
     private async Task<IReadOnlyList<ReportEntryRow>> BuildReportEntriesAsync(string ym, CancellationToken ct)
     {
-        var entries = await _repo.ListAsync<Entry>(e => e.CompetenceYm == ym, ct);
-        var purchases = await _repo.ListAsync<CardPurchase>(
+        // Same people as the summary totals (family sharing), so the export lists every record behind them.
+        var scope = await _family.ResolveSharingScopeAsync(SharingScope.Family, ct);
+        var userIds = await _family.GetReadableUsuarioIdsAsync(ct, scope);
+        var entries = await _repo.ListForUsuariosAsync<Entry>(userIds, e => e.CompetenceYm == ym, ct);
+        var purchases = await _repo.ListForUsuariosAsync<CardPurchase>(
+            userIds,
             p => p.FirstInvoiceYm.CompareTo(CardPurchase.InvoiceWindowStart(ym)) >= 0
                  && p.FirstInvoiceYm.CompareTo(ym) <= 0,
             ct);
-        var categories = (await _categories.ListAsync(null, true, true, ct)).ToDictionary(c => c.Id);
-        var accounts = (await _repo.ListAsync<Account>(null, ct)).ToDictionary(a => a.Id, a => a.Name);
-        var cards = (await _repo.ListAsync<CreditCard>(null, ct)).ToDictionary(c => c.Id, c => c.Name);
+        var categories = (await _repo.ListForUsuariosAsync<Category>(userIds, c => true, ct)).ToDictionary(c => c.Id);
+        var accounts = (await _repo.ListForUsuariosAsync<Account>(userIds, a => true, ct)).ToDictionary(a => a.Id, a => a.Name);
+        var cards = (await _repo.ListForUsuariosAsync<CreditCard>(userIds, c => true, ct)).ToDictionary(c => c.Id, c => c.Name);
         var members = (await _repo.ListAsync<FamilyMember>(null, ct)).ToDictionary(m => m.Id, m => m.Name);
 
         var entryRows = entries.Select(e =>
