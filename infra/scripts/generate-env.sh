@@ -110,7 +110,13 @@ Cors__Origins__1=http://${DOMAIN}
 Cors__Origins__2=https://www.${DOMAIN}
 Cors__Origins__3=http://www.${DOMAIN}
 OpenTelemetry__OtlpEndpoint=
+Slack__Channel=$(get_int .slack.channel)
 EOF
+
+SLACK_WEBHOOK=$(get_int .slack.webhookUrl)
+if [ -n "$SLACK_WEBHOOK" ]; then
+  printf 'Slack__WebhookUrl=%s\n' "$(esc "$SLACK_WEBHOOK")" >> "${OUT_DIR}/.env.app"
+fi
 
 APPLE_CLIENT_ID=$(get_int .apple.clientId)
 APPLE_SERVICES_ID=$(get_int .apple.servicesId)
@@ -150,6 +156,13 @@ STORE_GOOGLE_JSON=$(get_int .storeBilling.googleServiceAccount)
 if [ -n "$STORE_GOOGLE_JSON" ]; then
   printf '%s\n' "$STORE_GOOGLE_JSON" > "${SECRETS_DIR}/play-service-account.json"
   printf 'StoreBilling__GoogleServiceAccountJsonPath=/run/secrets/play-service-account.json\n' >> "${OUT_DIR}/.env.app"
+fi
+FCM_PROJECT=$(get_int .fcm.projectId)
+FCM_JSON=$(get_int .fcm.credentialsJson)
+if [ -n "$FCM_PROJECT" ] && [ -n "$FCM_JSON" ]; then
+  printf '%s\n' "$FCM_JSON" > "${SECRETS_DIR}/fcm-service-account.json"
+  printf 'Fcm__ProjectId=%s\n' "$FCM_PROJECT" >> "${OUT_DIR}/.env.app"
+  printf 'Fcm__CredentialsPath=/run/secrets/fcm-service-account.json\n' >> "${OUT_DIR}/.env.app"
 fi
 chmod 644 "$SECRETS_DIR"/* 2>/dev/null || true
 

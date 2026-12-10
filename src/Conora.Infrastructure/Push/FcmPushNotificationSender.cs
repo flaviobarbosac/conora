@@ -71,10 +71,20 @@ public sealed class FcmPushNotificationSender : IPushNotificationSender
                 },
                 Android = new AndroidConfig
                 {
+                    Priority = Priority.High,
                     Notification = new AndroidNotification
                     {
                         Icon = SmallIcon,
-                        Color = BrandColor
+                        Color = BrandColor,
+                        Sound = "default"
+                    }
+                },
+                Apns = new ApnsConfig
+                {
+                    Headers = new Dictionary<string, string> { ["apns-priority"] = "10" },
+                    Aps = new Aps
+                    {
+                        Sound = "default"
                     }
                 },
                 Data = message.Data is null
