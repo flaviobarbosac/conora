@@ -11,6 +11,7 @@ public sealed record ReportEntryRow(
     decimal Amount,
     string? Account,
     string? DestinationAccount,
+    string? MainCategory,
     string? Category,
     string? Member,
     string? Description);
@@ -77,7 +78,7 @@ public static class ReportWorkbookBuilder
 
         var headers = new[]
         {
-            "Data", "Competência", "Tipo", "Valor", "Conta", "Conta destino", "Categoria", "Membro", "Descrição"
+            "Data", "Competência", "Tipo", "Valor", "Conta", "Conta destino", "Categoria principal", "Subcategoria", "Membro", "Descrição"
         };
         const int headerRow = 4;
         for (var c = 0; c < headers.Length; c++)
@@ -103,9 +104,10 @@ public static class ReportWorkbookBuilder
             amount.Style.Font.FontColor = Ink;
             Text(ws.Cell(r, 5), entry.Account);
             Text(ws.Cell(r, 6), entry.DestinationAccount);
-            Text(ws.Cell(r, 7), entry.Category);
-            Text(ws.Cell(r, 8), entry.Member);
-            Text(ws.Cell(r, 9), entry.Description);
+            Text(ws.Cell(r, 7), entry.MainCategory);
+            Text(ws.Cell(r, 8), entry.Category);
+            Text(ws.Cell(r, 9), entry.Member);
+            Text(ws.Cell(r, 10), entry.Description);
         }
 
         ws.Columns(1, headers.Length).AdjustToContents(headerRow, headerRow + Math.Max(entries.Count, 1));

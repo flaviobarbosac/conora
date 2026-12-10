@@ -48,14 +48,16 @@ public sealed record BudgetResponse(
     bool CanEdit = true,
     Guid? BudgetOwnerUsuarioId = null,
     decimal PriorEffect = 0,
-    decimal SequenceBalance = 0);
+    decimal SequenceBalance = 0,
+    decimal OpeningBalance = 0);
 
 public sealed record BudgetYearMonthCell(
     string CompetenceYm,
     decimal PlannedAmount,
     decimal ActualAmount,
     decimal ReceivedIncome = 0,
-    decimal MonthResult = 0);
+    decimal MonthResult = 0,
+    decimal OpeningBalance = 0);
 
 public sealed record BudgetYearLineResponse(
     Guid? CategoryId,

@@ -98,9 +98,9 @@ public static class ConoraEmailCatalog
                 "Uso 4 · Fechar o mês",
                 "Fechar o mês no Conora",
                 "Feche o mês quando ele acabar.",
-                "O mês fica travado e o saldo inicial do mês seguinte continua zerado.",
+                "O mês fica travado e o saldo final passa a ser o saldo inicial do mês seguinte.",
                 "Quando o mês acaba, feche. O histórico fica como está.",
-                ["Fechar trava a competência. Nada novo entra naquele mês. O saldo inicial do mês seguinte continua zerado. Se precisar corrigir, reabra."],
+                ["Fechar trava a competência. Nada novo entra naquele mês. O saldo final passa a ser o saldo inicial do mês seguinte. Se precisar corrigir, reabra."],
                 [
                     new EmailStep("Abra Fechar mês", "Escolha a competência."),
                     new EmailStep("Feche", "O mês deixa de aceitar lançamento novo."),

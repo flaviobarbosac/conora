@@ -37,6 +37,7 @@ public class MonthLock : ModelBase, ITenantOwned, ICompetenceScoped
             throw new ValidationException("reason", "Informe o motivo da reabertura (mínimo 5 caracteres).");
 
         IsClosed = false;
+        ClosedAt = null;
         ReopenReason = reason.Trim();
     }
 }

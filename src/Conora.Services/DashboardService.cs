@@ -49,6 +49,7 @@ public sealed class DashboardService
         var ym = Competence.Require(competenceYm);
         _scope.Ensure(ym);
         var totals = await ComputeTotalsAsync(ym, ct);
+        var openingBalance = await _budgets.GetOpeningBalanceAsync(ym, SharingScope.Family, ct);
         var month = await _months.GetAsync(ym, ct);
         var accounts = await _repo.ListAsync<Account>(a => !a.IsArchived, ct);
         var alerts = await BuildAlertsAsync(ym, totals, ct);
@@ -59,7 +60,7 @@ public sealed class DashboardService
             totals.Income,
             totals.Received,
             totals.Expense,
-            totals.Income - totals.Expense,
+            openingBalance + totals.Income - totals.Expense,
             totals.Contributions,
             totals.CardPurchases,
             totals.ProjectContributions,
@@ -113,47 +114,86 @@ public sealed class DashboardService
 
         var previousYm = Competence.AddMonths(ym, -1);
         var previous = await ComputeTotalsAsync(previousYm, ct);
+        var rows = await BuildReportEntriesAsync(ym, ct);
         return new MonthlyReportResponse(
             summary,
             ByAccount,
             previousYm,
             previous.Expense,
             summary.ExpenseTotal - previous.Expense,
-            previous.Income - previous.Expense);
+            previous.Income - previous.Expense,
+            rows);
     }
 
     public async Task<ExportFile> ExportReportXlsxAsync(string competenceYm, CancellationToken ct)
     {
         var ym = Competence.Require(competenceYm);
         var report = await GetReportAsync(ym, ct);
-        var entries = await _repo.ListAsync<Entry>(e => e.CompetenceYm == ym, ct);
-        var categories = (await _categories.ListAsync(null, true, true, ct)).ToDictionary(c => c.Id, c => c.Name);
-        var accounts = (await _repo.ListAsync<Account>(null, ct)).ToDictionary(a => a.Id, a => a.Name);
-        var members = (await _repo.ListAsync<FamilyMember>(null, ct)).ToDictionary(m => m.Id, m => m.Name);
-
-        var rows = entries
-            .OrderBy(e => e.OccurredAt)
-            .Select(e =>
-            {
-                var categoryName = e.CategoryId is Guid categoryId ? categories.GetValueOrDefault(categoryId) : null;
-                return new ReportEntryRow(
-                    e.OccurredAt,
-                    e.CompetenceYm,
-                    TypeLabel(e.Type),
-                    e.Amount,
-                    e.AccountId is Guid accountId ? accounts.GetValueOrDefault(accountId) : null,
-                    e.ContraAccountId is Guid contraId ? accounts.GetValueOrDefault(contraId) : null,
-                    categoryName,
-                    e.MemberId is Guid memberId ? members.GetValueOrDefault(memberId) : null,
-                    EntryDescription(e.Description, categoryName));
-            })
-            .ToList();
+        var rows = report.Entries ?? await BuildReportEntriesAsync(ym, ct);
 
         var bytes = ReportWorkbookBuilder.Build(ym, report, rows, LgpdExportWorkbookBuilder.LoadLogo());
         return new ExportFile(
             $"relatorio-{ym}.xlsx",
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             bytes);
+    }
+
+    private async Task<IReadOnlyList<ReportEntryRow>> BuildReportEntriesAsync(string ym, CancellationToken ct)
+    {
+        var entries = await _repo.ListAsync<Entry>(e => e.CompetenceYm == ym, ct);
+        var purchases = await _repo.ListAsync<CardPurchase>(
+            p => p.FirstInvoiceYm.CompareTo(CardPurchase.InvoiceWindowStart(ym)) >= 0
+                 && p.FirstInvoiceYm.CompareTo(ym) <= 0,
+            ct);
+        var categories = (await _categories.ListAsync(null, true, true, ct)).ToDictionary(c => c.Id);
+        var accounts = (await _repo.ListAsync<Account>(null, ct)).ToDictionary(a => a.Id, a => a.Name);
+        var cards = (await _repo.ListAsync<CreditCard>(null, ct)).ToDictionary(c => c.Id, c => c.Name);
+        var members = (await _repo.ListAsync<FamilyMember>(null, ct)).ToDictionary(m => m.Id, m => m.Name);
+
+        var entryRows = entries.Select(e =>
+        {
+            var cat = e.CategoryId is Guid categoryId ? categories.GetValueOrDefault(categoryId) : null;
+            var mainCategory = cat is null ? null : Conora.Domain.Catalog.SystemCategories.SectionLabel(cat.Section);
+            var categoryName = cat?.Name;
+            return new ReportEntryRow(
+                e.OccurredAt,
+                e.CompetenceYm,
+                TypeLabel(e.Type),
+                e.Amount,
+                e.AccountId is Guid accountId ? accounts.GetValueOrDefault(accountId) : null,
+                e.ContraAccountId is Guid contraId ? accounts.GetValueOrDefault(contraId) : null,
+                mainCategory,
+                categoryName,
+                e.MemberId is Guid memberId ? members.GetValueOrDefault(memberId) : null,
+                EntryDescription(e.Description, categoryName));
+        });
+
+        var purchaseRows = purchases
+            .Select(p => (Purchase: p, Amount: p.AmountInCompetence(ym)))
+            .Where(x => x.Amount > 0m)
+            .Select(x =>
+            {
+                var p = x.Purchase;
+                var cat = categories.GetValueOrDefault(p.CategoryId);
+                var mainCategory = cat is null ? null : Conora.Domain.Catalog.SystemCategories.SectionLabel(cat.Section);
+                var categoryName = cat?.Name;
+                return new ReportEntryRow(
+                    p.PurchasedAt,
+                    ym,
+                    "Compra no cartão",
+                    x.Amount,
+                    cards.GetValueOrDefault(p.CreditCardId),
+                    null,
+                    mainCategory,
+                    categoryName,
+                    null,
+                    EntryDescription(p.Description, categoryName));
+            });
+
+        return entryRows
+            .Concat(purchaseRows)
+            .OrderBy(r => r.Date)
+            .ToList();
     }
 
     internal static string EntryDescription(string? description, string? categoryName)

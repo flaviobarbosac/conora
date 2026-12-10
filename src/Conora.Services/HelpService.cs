@@ -139,10 +139,11 @@ public sealed class HelpService
                 new("O que eles fazem", "Abrir telas, lançar despesa ou receita, registrar orçamento, dizer números da sua conta (saldo, renda, despesa, previsto × realizado), explicar como fazer (texto desta ajuda) e, com um sim falado, fechar o mês, repetir ou desfazer o último lançamento por voz, ou convidar o cônjuge pelo e-mail. “Feche o Conora” encerra o app.")
             ]),
 
-        new("lancamentos", "Lançamentos",
+        new("lancamentos", "Registro Mensal",
             "Registra o movimento do dia a dia. É a fonte do realizado no Raio-X. Sem lançamento, o gasto ou a receita não entram em lugar nenhum do Conora.",
             [
                 new("Sua parte", "Toda movimentação que importa precisa ser lançada (na mão, por foto ou pelo WhatsApp). O Conora soma e alerta; ele não cria lançamento sozinho."),
+                new("Novo", "No Registro Mensal, o botão Novo abre o formulário para registrar na mão."),
                 new("Tipo", "Despesa, renda ou contribuição. Projeto de vida só entra em receita."),
                 new("Valor", "Valor do lançamento, sempre com duas casas decimais."),
                 new("Data", "Dia em que a movimentação ocorreu."),
@@ -154,7 +155,7 @@ public sealed class HelpService
                 new("Competência", "Mês em que o lançamento entra no orçamento e nos relatórios."),
                 new("Foto do comprovante", "No círculo do Início, use a câmera. O Conora lê valor e data; você confirma categoria e conta antes de gravar."),
                 new("Lançamento e dívida", "Ao lançar no mês atual, o app pode perguntar se o valor é dívida ou se quita dívidas em aberto. Marque as dívidas na ordem do rateio quando for quitação."),
-                new("Como filtrar por categoria e mês", "Em Lançamentos, escolha a competência e a conta do plano. A lista mostra só aquele período e aquela categoria. Dá para comparar dois meses abrindo um de cada vez.")
+                new("Como filtrar por categoria e mês", "Em Registro Mensal, escolha a competência e a conta do plano. A lista mostra só aquele período e aquela categoria. Dá para comparar dois meses abrindo um de cada vez.")
             ]),
 
         new("raio-x", "Raio-X",
@@ -249,7 +250,7 @@ public sealed class HelpService
                 new("Orçamento gerado", "Ao criar o projeto, o Conora grava a parcela em cada mês do intervalo. Família e vários meses leem essas linhas. Excluir sem lançamento remove as parcelas. Com lançamento, a exclusão é bloqueada."),
                 new("Valor original", "Meta usada no rateio do orçamento. Não muda com os lançamentos."),
                 new("Valor atualizado", "Valor original menos os lançamentos de receita na categoria do projeto."),
-                new("Como aportar", "Em Lançamentos, registre uma receita na categoria do projeto. Se houver mais de um projeto na mesma conta, escolha qual. O aporte reduz o valor atualizado."),
+                new("Como aportar", "Em Registro Mensal, toque em Novo e registre uma receita na categoria do projeto. Se houver mais de um projeto na mesma conta, escolha qual. O aporte reduz o valor atualizado."),
                 new("Filtro da lista", "Na própria tela: Todos, Curto, Médio e Longo. Na Home, as barras abrem o filtro correspondente."),
                 new("Escopo pessoal", "Só você vê e edita."),
                 new("Escopo do grupo", "Aparece para os dois; só o dono edita ou apaga. Exige grupo ativo."),
@@ -361,7 +362,7 @@ public sealed class HelpService
         new("menu", "Menu e preferências",
             "Navegação e aparência do aplicativo.",
             [
-                new("Menu principal", "Início, Lançamentos, Raio-X, Orçamento e Relatórios."),
+                new("Menu principal", "Início, Registro Mensal, Raio-X, Orçamento e Relatórios."),
                 new("Cadastros", "Guia recolhida no menu: Contas, Cartões, Categorias, Projetos, Patrimônio e Membros."),
                 new("Configurações", "Item no rodapé do menu lateral (ícone de engrenagem). Preferências de ritmo, e-mails, reserva e retrospectiva."),
                 new("Menu da conta", "Avatar no topo: Perfil, Temas, Plano, Central de ajuda e Sair. Temas abre o submenu com todos os temas do app."),
