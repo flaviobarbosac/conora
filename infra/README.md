@@ -74,7 +74,8 @@ infra/
    `.\infra\scripts\request-ses-production.ps1`.
    Se o caso anterior foi negado (`179137300900718`), o script **não** reenvia via API —
    imprime o texto para responder no Support Center.
-   Confirme o e-mail de inscrição SNS (budget e SES feedback) em `flavio@redfivesistemas.com.br`.
+   Confirme o e-mail de inscrição SNS (budget e alarmes de reputação do SES) em `flavio@redfivesistemas.com.br`.
+   Bounces e reclamações individuais não vão por e-mail: o webhook `/webhooks/ses` suprime os permanentes.
 
 7. **GitHub**: salvar `terraform output github_actions_role_arn` como secret `AWS_GITHUB_ACTIONS_ROLE_ARN`
    nos repositórios `flaviobarbosac/conora` e `flaviobarbosac/conora-front`.
