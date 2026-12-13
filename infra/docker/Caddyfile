@@ -57,6 +57,12 @@ conora.com.br, www.conora.com.br {
 		file_server
 	}
 
+	# Landing page images (hero carousel, partner photo).
+	handle /img/* {
+		root * /srv/public
+		file_server
+	}
+
 	# E-mail links opened in a browser (Gmail, Chrome, etc.): serve a static
 	# handoff to conora:// so the SPA/PWA never burns the token. Native App /
 	# Universal Links open the app directly and never hit this. ?web=1 continues
