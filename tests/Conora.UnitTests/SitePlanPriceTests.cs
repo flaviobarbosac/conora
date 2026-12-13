@@ -18,11 +18,12 @@ public class SitePlanPriceTests
     }
 
     [Fact]
-    public void Public_site_advertises_seven_day_trial_not_ninety()
+    public void Public_site_advertises_thirty_day_trial_not_ninety()
     {
         var html = File.ReadAllText(FindSite());
-        Assert.Contains("7 dias com tudo", html);
-        Assert.Contains("Por 7 dias", html);
+        Assert.Contains("30 dias com tudo", html);
+        Assert.Contains("Por 30 dias", html);
+        Assert.DoesNotContain("7 dias com tudo", html);
         Assert.DoesNotContain("90 dias com tudo", html);
         Assert.DoesNotContain("Por 90 dias", html);
     }

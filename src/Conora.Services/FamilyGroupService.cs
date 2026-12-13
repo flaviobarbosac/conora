@@ -298,7 +298,15 @@ public sealed partial class FamilyGroupService
             user.WelcomeVideoSeen,
             user.VoiceEnabled,
             user.AcquisitionChannel,
-            user.SpendingTickerEnabled);
+            user.SpendingTickerEnabled,
+            user.DailyReminderHour,
+            user.PushDailyReminderEnabled,
+            user.PushSummariesEnabled,
+            user.PushTipsEnabled,
+            user.PushNewsEnabled,
+            user.PushPermissionExplained,
+            user.PriorTrackingAnswer,
+            user.RestartFromUtc);
 
     private static FamilyInviteResponse ToInvite(FamilyInvite i)
         => new(i.Id, i.Email, i.ExpiresAt, i.AcceptedAt, i.CancelledAt, i.IsOpen);

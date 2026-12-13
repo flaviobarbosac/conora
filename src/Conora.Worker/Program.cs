@@ -21,9 +21,9 @@ builder.Services.AddHostedService<MilestoneNightlyWorker>();
 builder.Services.AddHostedService<MilestoneNoticeWorker>();
 builder.Services.AddHostedService<HotmartCourseReleaseWorker>();
 builder.Services.AddHostedService<TrialEndingNoticeWorker>();
-builder.Services.AddHostedService<TrialBudgetNudgeWorker>();
 builder.Services.AddHostedService<UsageEmailWorker>();
 builder.Services.AddHostedService<BillsDueTodayWorker>();
+builder.Services.AddHostedService<EngagementWorker>();
 builder.Services.AddHostedService<WhatsAppLiveBroadcastWorker>();
 
 var host = builder.Build();

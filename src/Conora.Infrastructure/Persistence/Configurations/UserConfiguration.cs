@@ -66,6 +66,17 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.PhotoContentHash).HasMaxLength(64);
         builder.Property(u => u.PhotoContentType).HasMaxLength(100);
         builder.Property(u => u.ContractAcknowledgedAt);
+        builder.Property(u => u.TimeZoneId).HasMaxLength(64);
+        builder.Property(u => u.LastOpenedAtUtc);
+        builder.Property(u => u.DailyReminderHour).IsRequired().HasDefaultValue(18);
+        builder.Property(u => u.PushDailyReminderEnabled).IsRequired().HasDefaultValue(true);
+        builder.Property(u => u.PushSummariesEnabled).IsRequired().HasDefaultValue(true);
+        builder.Property(u => u.PushTipsEnabled).IsRequired().HasDefaultValue(true);
+        builder.Property(u => u.PushNewsEnabled).IsRequired().HasDefaultValue(true);
+        builder.Property(u => u.RestartFromUtc);
+        builder.Property(u => u.PriorTrackingAnswer).HasMaxLength(32);
+        builder.Property(u => u.PushPermissionExplained).IsRequired().HasDefaultValue(false);
+        builder.Property(u => u.DailyReminderSnoozeUntilUtc);
         builder.Property(u => u.Version).IsRequired();
         builder.Property(u => u.CreatedAt).IsRequired();
         builder.Property(u => u.UpdatedAt).IsRequired();

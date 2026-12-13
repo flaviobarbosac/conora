@@ -85,7 +85,12 @@ public sealed partial class FamilyGroupService
             request.HomeJourneyTimelineEnabled,
             request.WhatsAppNoticesEnabled,
             request.VoiceEnabled,
-            request.SpendingTickerEnabled);
+            request.SpendingTickerEnabled,
+            request.DailyReminderHour,
+            request.PushDailyReminderEnabled,
+            request.PushSummariesEnabled,
+            request.PushTipsEnabled,
+            request.PushNewsEnabled);
         await _uow.SaveChangesAsync(ct);
 
         if (request.EmailsEnabled)

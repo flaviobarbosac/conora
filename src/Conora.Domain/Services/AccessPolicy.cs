@@ -14,14 +14,14 @@ public sealed record AccessState(AccessPhase Phase, DateTime TrialEndsAt, DateTi
 }
 
 /// <summary>
-/// Access lifecycle without a paid plan: 7 days of full access (Duo and Família invites stay out),
+/// Access lifecycle without a paid plan: 30 days of full access (Duo and Família invites stay out),
 /// then the plans screen. Training students (Hotmart purchase of Leomar Campos's course) keep 90 days.
 /// A console operator can move the tasting end date, or grant access with no end or until a date.
 /// </summary>
 public static class AccessPolicy
 {
     public const int StudentTrialDays = 90;
-    public const int StandardTrialDays = 7;
+    public const int StandardTrialDays = 30;
     public const int GraceDaysAfterTrial = 10;
 
     /// <summary>Alias for student trial (legacy callers / docs that still say TrialDays = 90).</summary>
@@ -42,7 +42,7 @@ public static class AccessPolicy
         => accountCreatedAt > TrialFloorUtc ? accountCreatedAt : TrialFloorUtc;
 
     /// <param name="subscription">The plan covering this workspace (own or family owner's), if any.</param>
-    /// <param name="isTrainingStudent">When true, 90-day trial; otherwise 7. Default true preserves current cohort.</param>
+    /// <param name="isTrainingStudent">When true, 90-day trial; otherwise 30. Default true preserves current cohort.</param>
     /// <param name="trialEndsAt">Console or course override of the tasting end. Null uses the profile length.</param>
     /// <param name="complimentaryIndefinite">Console grant with no end date.</param>
     /// <param name="complimentaryUntil">Console grant that ends at this instant.</param>

@@ -63,6 +63,8 @@ public class AppDbContext : DbContext
     public DbSet<WhatsAppDraft> WhatsAppDrafts => Set<WhatsAppDraft>();
     public DbSet<WhatsAppLiveBroadcastJob> WhatsAppLiveBroadcastJobs => Set<WhatsAppLiveBroadcastJob>();
     public DbSet<DevicePushToken> DevicePushTokens => Set<DevicePushToken>();
+    public DbSet<EngagementDispatch> EngagementDispatches => Set<EngagementDispatch>();
+    public DbSet<DayZeroMark> DayZeroMarks => Set<DayZeroMark>();
     public DbSet<ReceiptIntake> ReceiptIntakes => Set<ReceiptIntake>();
     public DbSet<HotmartCoursePurchase> HotmartCoursePurchases => Set<HotmartCoursePurchase>();
     public DbSet<UserFeedback> UserFeedbacks => Set<UserFeedback>();
@@ -102,6 +104,8 @@ public class AppDbContext : DbContext
         TenantFilter<WhatsAppLink>(modelBuilder);
         TenantFilter<WhatsAppDraft>(modelBuilder);
         TenantFilter<DevicePushToken>(modelBuilder);
+        TenantFilter<EngagementDispatch>(modelBuilder);
+        TenantFilter<DayZeroMark>(modelBuilder);
         TenantFilter<ReceiptIntake>(modelBuilder);
         TenantFilter<UserFeedback>(modelBuilder);
         TenantFilter<UserFeedbackMessage>(modelBuilder);
