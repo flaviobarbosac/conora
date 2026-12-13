@@ -79,6 +79,15 @@ public sealed class SesFeedbackService
             return;
         }
 
+        // Transient bounces (mailbox full, message too large, greylisting) recover on their own:
+        // suppressing them would block a real customer forever. Only hard bounces are suppressed.
+        if (reason == "Bounce" && !IsPermanentBounce(root))
+        {
+            _logger.LogInformation("SES transient bounce not suppressed. Destination={Destination}",
+                string.Join(",", ExtractRecipients(root, reason)));
+            return;
+        }
+
         var messageId = root.TryGetProperty("mail", out var mail)
             && mail.TryGetProperty("messageId", out var mid)
             ? mid.GetString()
@@ -90,6 +99,12 @@ public sealed class SesFeedbackService
             _logger.LogWarning("E-mail suppressed from SES {Reason}: {Email}", reason, email);
         }
     }
+
+    // A bounce without bounceType is treated as permanent to keep the previous, safer behavior.
+    private static bool IsPermanentBounce(JsonElement root) =>
+        !root.TryGetProperty("bounce", out var bounce)
+        || !bounce.TryGetProperty("bounceType", out var type)
+        || string.Equals(type.GetString(), "Permanent", StringComparison.OrdinalIgnoreCase);
 
     private static IEnumerable<string> ExtractRecipients(JsonElement root, string reason)
     {

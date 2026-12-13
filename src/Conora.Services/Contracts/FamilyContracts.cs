@@ -81,7 +81,12 @@ public sealed record UpdatePreferencesRequest(
     bool HomeJourneyTimelineEnabled = true,
     bool WhatsAppNoticesEnabled = false,
     bool VoiceEnabled = false,
-    bool SpendingTickerEnabled = false);
+    bool SpendingTickerEnabled = false,
+    int DailyReminderHour = 18,
+    bool PushDailyReminderEnabled = true,
+    bool PushSummariesEnabled = true,
+    bool PushTipsEnabled = true,
+    bool PushNewsEnabled = true);
 
 public sealed record JornadaDiagnosticoResponse(
     bool? RendaFixa,
@@ -123,7 +128,15 @@ public sealed record ProfileResponse(
     bool WelcomeVideoSeen = false,
     bool VoiceEnabled = false,
     string? AcquisitionChannel = null,
-    bool SpendingTickerEnabled = false);
+    bool SpendingTickerEnabled = false,
+    int DailyReminderHour = 18,
+    bool PushDailyReminderEnabled = true,
+    bool PushSummariesEnabled = true,
+    bool PushTipsEnabled = true,
+    bool PushNewsEnabled = true,
+    bool PushPermissionExplained = false,
+    string? PriorTrackingAnswer = null,
+    DateTime? RestartFromUtc = null);
 
 public sealed record CaptureAcquisitionRequest(string? Referrer);
 

@@ -46,6 +46,29 @@ public class SesFeedbackServiceTests
         Assert.Equal(["a@example.com"], _suppressions.Emails);
     }
 
+    [Theory]
+    [InlineData("Transient")]
+    [InlineData("Undetermined")]
+    public async Task Soft_bounce_is_accepted_but_not_suppressed(string bounceType)
+    {
+        var message = Notification();
+        message["Message"] = Bounce.Replace("\"bounce\":{", $"\"bounce\":{{\"bounceType\":\"{bounceType}\",");
+
+        Assert.True(await _service.HandleSnsPayloadAsync(Signed(message), default));
+        Assert.Empty(_suppressions.Emails);
+    }
+
+    [Fact]
+    public async Task Permanent_event_publishing_bounce_suppresses_the_address()
+    {
+        var message = Notification();
+        message["Message"] =
+            """{"eventType":"Bounce","bounce":{"bounceType":"Permanent","bouncedRecipients":[{"emailAddress":"b@example.com"}]},"mail":{"messageId":"m2"}}""";
+
+        Assert.True(await _service.HandleSnsPayloadAsync(Signed(message), default));
+        Assert.Equal(["b@example.com"], _suppressions.Emails);
+    }
+
     [Fact]
     public async Task Signed_notification_with_subject_is_accepted()
     {

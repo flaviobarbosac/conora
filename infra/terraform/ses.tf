@@ -63,18 +63,9 @@ resource "aws_ses_identity_notification_topic" "complaint" {
   include_original_headers = false
 }
 
-resource "aws_ses_event_destination" "transactional_feedback" {
-  name                   = "sns-feedback"
-  configuration_set_name = aws_ses_configuration_set.transactional.name
-  enabled                = true
-  matching_types         = ["bounce", "complaint"]
-
-  sns_destination {
-    topic_arn = aws_sns_topic.ses_feedback.arn
-  }
-
-  depends_on = [aws_sns_topic_policy.ses_feedback]
-}
+# Feedback reaches the topic only through the identity notifications above: they cover every
+# message sent from the domain, with or without the configuration set. A configuration-set
+# event destination on the same topic delivered every bounce twice, so it was removed.
 
 resource "aws_sns_topic_subscription" "ses_https" {
   topic_arn = aws_sns_topic.ses_feedback.arn
@@ -82,11 +73,8 @@ resource "aws_sns_topic_subscription" "ses_https" {
   endpoint  = "https://${local.api_fqdn}/webhooks/ses"
 }
 
-resource "aws_sns_topic_subscription" "ses_email" {
-  topic_arn = aws_sns_topic.ses_feedback.arn
-  protocol  = "email"
-  endpoint  = var.alert_email
-}
+# Raw bounce/complaint payloads are not e-mailed: the webhook suppresses them and the
+# reputation alarms below e-mail ops when the rates get close to the SES limits.
 
 resource "aws_sesv2_account_suppression_attributes" "main" {
   suppressed_reasons = ["BOUNCE", "COMPLAINT"]

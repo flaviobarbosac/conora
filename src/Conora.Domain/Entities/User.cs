@@ -34,7 +34,7 @@ public class User : ModelBase
 
     /// <summary>
     /// Training student (Leomar Campos course purchase): 90-day tasting.
-    /// Everyone else gets 7 days. Not a store SKU — AccessPolicy resolves length.
+    /// Everyone else gets 30 days. Not a store SKU — AccessPolicy resolves length.
     /// </summary>
     public bool IsTrainingStudent { get; private set; }
 
@@ -94,6 +94,32 @@ public class User : ModelBase
     public bool PhotoEvolutionEnabled { get; private set; } = true;
     /// <summary>When true, the Raio-X journey is not closed. Hidden still counts as enabled.</summary>
     public bool HomeJourneyTimelineEnabled { get; private set; } = true;
+
+    /// <summary>IANA or Windows timezone id from the phone. Null falls back to Brasília.</summary>
+    public string? TimeZoneId { get; private set; }
+
+    /// <summary>Last time the authenticated native/web app came to the foreground.</summary>
+    public DateTime? LastOpenedAtUtc { get; private set; }
+
+    /// <summary>Preferred local hour for the daily launch reminder (8–20). Default 18.</summary>
+    public int DailyReminderHour { get; private set; } = 18;
+
+    public bool PushDailyReminderEnabled { get; private set; } = true;
+    public bool PushSummariesEnabled { get; private set; } = true;
+    public bool PushTipsEnabled { get; private set; } = true;
+    public bool PushNewsEnabled { get; private set; } = true;
+
+    /// <summary>When set, streak and "catch up what you missed" count from this date.</summary>
+    public DateTime? RestartFromUtc { get; private set; }
+
+    /// <summary>Answer to the journey tip about prior tracking: spreadsheet, other_app, or none.</summary>
+    public string? PriorTrackingAnswer { get; private set; }
+
+    /// <summary>True after the permission explainer was shown (onboarding or catch-up).</summary>
+    public bool PushPermissionExplained { get; private set; }
+
+    /// <summary>Pending one-shot snooze of the daily reminder until local 21:00.</summary>
+    public DateTime? DailyReminderSnoozeUntilUtc { get; private set; }
 
     /// <summary>shown, hidden (a reveal control stays) or closed (nothing on home).</summary>
     public string HomeJourneyDisplay { get; private set; } = HomeJourneyShown;
@@ -372,7 +398,12 @@ public class User : ModelBase
         bool homeJourneyTimelineEnabled = true,
         bool whatsAppNoticesEnabled = true,
         bool voiceEnabled = false,
-        bool spendingTickerEnabled = false)
+        bool spendingTickerEnabled = false,
+        int dailyReminderHour = 18,
+        bool pushDailyReminderEnabled = true,
+        bool pushSummariesEnabled = true,
+        bool pushTipsEnabled = true,
+        bool pushNewsEnabled = true)
     {
         var errors = new Dictionary<string, string[]>();
         var theme = ThemeCatalog.Normalize(themeId);
@@ -384,6 +415,8 @@ public class User : ModelBase
             errors["monthCloseDay"] = ["Dia de fechamento deve ser entre 1 e 31."];
         if (budgetAlertPercent is < 1 or > 99)
             errors["budgetAlertPercent"] = ["Alerta do orçamento deve ser entre 1% e 99%."];
+        if (dailyReminderHour is < 8 or > 20)
+            errors["dailyReminderHour"] = ["Horário do lembrete deve ser entre 8h e 20h."];
         if (errors.Count > 0)
             throw new ValidationException(errors);
 
@@ -399,6 +432,11 @@ public class User : ModelBase
         WhatsAppNoticesEnabled = whatsAppNoticesEnabled;
         VoiceEnabled = voiceEnabled;
         SpendingTickerEnabled = spendingTickerEnabled;
+        DailyReminderHour = dailyReminderHour;
+        PushDailyReminderEnabled = pushDailyReminderEnabled;
+        PushSummariesEnabled = pushSummariesEnabled;
+        PushTipsEnabled = pushTipsEnabled;
+        PushNewsEnabled = pushNewsEnabled;
         if (!homeJourneyTimelineEnabled)
         {
             HomeJourneyDisplay = HomeJourneyClosed;
@@ -410,6 +448,33 @@ public class User : ModelBase
         if (HomeJourneyDisplay == HomeJourneyClosed)
             HomeJourneyDisplay = HomeJourneyShown;
     }
+
+    public void TouchOpened(DateTime utcNow, string? timeZoneId)
+    {
+        LastOpenedAtUtc = utcNow;
+        if (!string.IsNullOrWhiteSpace(timeZoneId))
+            TimeZoneId = timeZoneId.Trim();
+    }
+
+    public void MarkPushPermissionExplained() => PushPermissionExplained = true;
+
+    public void SetPriorTrackingAnswer(string answer)
+    {
+        var value = (answer ?? string.Empty).Trim().ToLowerInvariant();
+        if (value is not ("spreadsheet" or "other_app" or "none"))
+            throw new ValidationException("priorTrackingAnswer", "Informe planilha, outro app ou nada.");
+        PriorTrackingAnswer = value;
+    }
+
+    public void RestartFromZero(DateTime utcNow)
+    {
+        RestartFromUtc = utcNow;
+        DailyReminderSnoozeUntilUtc = null;
+    }
+
+    public void SnoozeDailyReminderUntil(DateTime untilUtc) => DailyReminderSnoozeUntilUtc = untilUtc;
+
+    public void ClearDailyReminderSnooze() => DailyReminderSnoozeUntilUtc = null;
 
     public void SetHomeJourneyDisplay(string display)
     {

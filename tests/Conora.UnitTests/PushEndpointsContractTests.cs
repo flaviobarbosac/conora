@@ -18,6 +18,14 @@ public class PushEndpointsContractTests
         Assert.Contains("RequireAuthorization()", source);
     }
 
+    [Fact]
+    public void Push_send_to_other_users_is_restricted_to_console_operators()
+    {
+        var source = File.ReadAllText(FindPushEndpoints());
+        Assert.Contains("request.UserIds is { Count: > 0 } && !ConsoleAccess.IsAllowed(", source);
+        Assert.Contains("StatusCodes.Status403Forbidden", source);
+    }
+
     private static string FindPushEndpoints()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

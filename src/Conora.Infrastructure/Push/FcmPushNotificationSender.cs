@@ -76,7 +76,12 @@ public sealed class FcmPushNotificationSender : IPushNotificationSender
                     {
                         Icon = SmallIcon,
                         Color = BrandColor,
-                        Sound = "default"
+                        Sound = "default",
+                        ClickAction = message.Data is not null
+                            && message.Data.TryGetValue("actions", out var androidActions)
+                            && (androidActions == "daily_reminder" || androidActions == "daily_reminder_nosnooze")
+                            ? "CONORA_DAILY_REMINDER"
+                            : null
                     }
                 },
                 Apns = new ApnsConfig
@@ -84,7 +89,16 @@ public sealed class FcmPushNotificationSender : IPushNotificationSender
                     Headers = new Dictionary<string, string> { ["apns-priority"] = "10" },
                     Aps = new Aps
                     {
-                        Sound = "default"
+                        Sound = "default",
+                        Category = message.Data is not null
+                            && message.Data.TryGetValue("actions", out var iosActions)
+                                ? iosActions switch
+                                {
+                                    "daily_reminder" => "DAILY_REMINDER",
+                                    "daily_reminder_nosnooze" => "DAILY_REMINDER_NOSNOOZE",
+                                    _ => null
+                                }
+                                : null
                     }
                 },
                 Data = message.Data is null
@@ -112,7 +126,14 @@ public sealed class FcmPushNotificationSender : IPushNotificationSender
                 if (item.IsSuccess)
                     continue;
                 if (IsInvalidToken(item.Exception))
+                {
+                    // Logged because the token is removed right after: without this the cause is lost.
+                    _logger.LogWarning(
+                        "FCM rejected a token, it will be removed: {Code} {Message}",
+                        item.Exception?.MessagingErrorCode,
+                        item.Exception?.Message);
                     invalid.Add(batch[i]);
+                }
                 else
                     _logger.LogWarning(
                         "FCM send failed for a token: {Code} {Message}",
