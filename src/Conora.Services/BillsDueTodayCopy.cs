@@ -2,25 +2,36 @@ using System.Globalization;
 
 namespace Conora.Services;
 
-/// <summary>One daily push listing budget categories whose due day is today.</summary>
+/// <summary>Push listing budget categories due in two days.</summary>
 public static class BillsDueTodayCopy
 {
-    public const string Title = "Contas vencendo hoje";
+    public const string Title = "Conta chegando";
     public const int SendFromHour = 8;
+    public const int DaysAhead = 2;
 
     private static readonly TimeZoneInfo Brazil = TimeZoneInfo.FindSystemTimeZoneById(
         OperatingSystem.IsWindows() ? "E. South America Standard Time" : "America/Sao_Paulo");
 
-    public static string Code(int day) => $"BILLS_DUE_{day:00}";
+    public static string Code(int year, int month, int dueDay) => $"BILLS_SOON_{year:0000}{month:00}_{dueDay:00}";
 
-    public static string Body(IEnumerable<string> names) => string.Join(", ", names);
+    public static string Body(IEnumerable<string> names)
+    {
+        var list = names.ToList();
+        if (list.Count == 1)
+            return $"A conta de {list[0]} vence depois de amanhã. Já está separada?";
+        return $"Contas vencendo depois de amanhã: {string.Join(", ", list)}. Já estão separadas?";
+    }
 
     public static string Route(string competenceYm)
-        => "/raio-x?competenceYm=" + Uri.EscapeDataString(competenceYm);
+        => "/orcamento?competenceYm=" + Uri.EscapeDataString(competenceYm);
 
-    /// <summary>True when the expense day falls on this calendar day. Days past the month end land on its last day.</summary>
-    public static bool IsDueOn(int year, int month, int expenseDay, int todayDay)
-        => PaymentDueDay(year, month, expenseDay) == todayDay;
+    /// <summary>True when the expense day falls on the calendar day two days from today.</summary>
+    public static bool IsDueInTwoDays(int year, int month, int expenseDay, DateTime localToday)
+    {
+        var target = localToday.Date.AddDays(DaysAhead);
+        var due = Conora.Domain.Services.PaymentPunctuality.DueDate(year, month, expenseDay);
+        return due.Year == target.Year && due.Month == target.Month && due.Day == target.Day;
+    }
 
     public static DateTime BrazilLocal(DateTime utcNow)
     {
@@ -34,7 +45,4 @@ public static class BillsDueTodayCopy
     }
 
     public static bool InSendWindow(DateTime brazilLocal) => brazilLocal.Hour >= SendFromHour;
-
-    private static int PaymentDueDay(int year, int month, int expenseDay)
-        => Conora.Domain.Services.PaymentPunctuality.DueDate(year, month, expenseDay).Day;
 }

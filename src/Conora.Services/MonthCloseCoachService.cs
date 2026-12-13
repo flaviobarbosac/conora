@@ -1,9 +1,11 @@
 using System.Globalization;
 using Conora.Domain.Entities;
 using Conora.Domain.Enums;
+using Conora.Domain.Ports;
 using Conora.Domain.Services;
 using Conora.Repository.Interface;
 using Conora.Services.Contracts;
+using Conora.Services.Engagement;
 using Microsoft.Extensions.Logging;
 
 namespace Conora.Services;
@@ -19,7 +21,9 @@ public sealed class MonthCloseCoachService
     private readonly PendingDebtService _debts;
     private readonly IFinanceRepository _repo;
     private readonly IUnitOfWork _uow;
-    private readonly PushNotificationService _push;
+    private readonly ITenantContext _tenant;
+    private readonly EngagementDispatchService _gate;
+    private readonly EngagementPeerDispatch _peers;
     private readonly FamilyGroupService _family;
     private readonly ILogger<MonthCloseCoachService> _logger;
 
@@ -28,7 +32,9 @@ public sealed class MonthCloseCoachService
         PendingDebtService debts,
         IFinanceRepository repo,
         IUnitOfWork uow,
-        PushNotificationService push,
+        ITenantContext tenant,
+        EngagementDispatchService gate,
+        EngagementPeerDispatch peers,
         FamilyGroupService family,
         ILogger<MonthCloseCoachService> logger)
     {
@@ -36,7 +42,9 @@ public sealed class MonthCloseCoachService
         _debts = debts;
         _repo = repo;
         _uow = uow;
-        _push = push;
+        _tenant = tenant;
+        _gate = gate;
+        _peers = peers;
         _family = family;
         _logger = logger;
     }
@@ -45,25 +53,55 @@ public sealed class MonthCloseCoachService
     public async Task NotifyClosedAsync(string competenceYm, CancellationToken ct)
     {
         var ym = Competence.Require(competenceYm);
-        var recipients = await _family.GetReadableUsuarioIdsAsync(ct, SharingScope.Family);
+        var body = $"O orçamento de {MonthLabel(ym)} foi fechado. Quer ver o Raio-X da Vida Financeira?";
+        var data = new Dictionary<string, string>
+        {
+            ["route"] = "/raio-x?competenceYm=" + Uri.EscapeDataString(ym),
+            ["competenceYm"] = ym
+        };
+
         try
         {
-            await _push.SendAsync(
-                new SendPushRequest(
+            // Closer just finished the flow — allow even if the app is open.
+            await _gate.TrySendAsync(
+                new EngagementSendRequest(
+                    EngagementKind.MonthClosed,
                     "Conora",
-                    $"O orçamento de {MonthLabel(ym)} foi fechado.",
-                    new Dictionary<string, string>
-                    {
-                        ["type"] = "month_closed",
-                        ["route"] = "/raio-x?competenceYm=" + Uri.EscapeDataString(ym),
-                        ["competenceYm"] = ym
-                    },
-                    recipients),
+                    body,
+                    "month_closed",
+                    data,
+                    AllowWhenOpenedToday: true),
                 ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogWarning(ex, "Month-closed push failed for {CompetenceYm}", ym);
+        }
+
+        try
+        {
+            var recipients = await _family.GetReadableUsuarioIdsAsync(ct, SharingScope.Family);
+            var others = _tenant.UsuarioId is Guid self
+                ? recipients.Where(id => id != self).ToList()
+                : recipients.ToList();
+
+            foreach (var recipientId in others)
+            {
+                // Others: respect their gate (already opened today → skip).
+                await _peers.TrySendAsAsync(
+                    recipientId,
+                    new EngagementSendRequest(
+                        EngagementKind.MonthClosed,
+                        "Conora",
+                        body,
+                        "month_closed",
+                        data),
+                    ct);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Month-closed family push failed for {CompetenceYm}", ym);
         }
     }
 
@@ -91,17 +129,20 @@ public sealed class MonthCloseCoachService
 
         try
         {
-            await _push.SendAsync(
-                new SendPushRequest(
+            await _gate.TrySendAsync(
+                new EngagementSendRequest(
+                    EngagementKind.MonthClosed,
                     "Conora",
-                    insight.Message,
+                    PushBody(insight),
+                    $"month_coach_{insight.Kind}",
                     new Dictionary<string, string>
                     {
-                        ["type"] = "month_close_coach",
                         ["competenceYm"] = ym,
                         ["code"] = MonthCloseCoach.AlertCode,
-                        ["kind"] = insight.Kind.ToString()
-                    }),
+                        ["kind"] = insight.Kind.ToString(),
+                        ["route"] = "/raio-x?competenceYm=" + Uri.EscapeDataString(ym)
+                    },
+                    AllowWhenOpenedToday: true),
                 ct);
         }
         catch (Exception ex)
@@ -110,7 +151,6 @@ public sealed class MonthCloseCoachService
         }
     }
 
-    /// <summary>Natural-language pre-close reading for the Fechar mês screen.</summary>
     public async Task<MonthClosePreviewSummaryResponse> GetClosePreviewSummaryAsync(
         string competenceYm,
         CancellationToken ct)
@@ -133,7 +173,6 @@ public sealed class MonthCloseCoachService
         return new MonthClosePreviewSummaryResponse(ym, summary);
     }
 
-    /// <summary>Bell alert for a closed month, when an insight still applies.</summary>
     public async Task<AlertResponse?> BuildAlertAsync(string competenceYm, Func<string, Guid?, bool> isSeen, CancellationToken ct)
     {
         var ym = Competence.Require(competenceYm);
@@ -168,4 +207,15 @@ public sealed class MonthCloseCoachService
         var name = date.ToString("MMMM/yyyy", PtBr);
         return char.ToUpper(name[0], PtBr) + name[1..];
     }
+
+    private static string PushBody(MonthCloseCoach.Insight insight) => insight.Kind switch
+    {
+        MonthCloseCoach.Kind.Overrun =>
+            "Uma categoria passou do planejado. Quer olhar no Raio-X da Vida Financeira?",
+        MonthCloseCoach.Kind.Unposted =>
+            "Uma categoria ficou sem lançamento no mês. Quer conferir no Raio-X da Vida Financeira?",
+        MonthCloseCoach.Kind.Anomaly =>
+            "Uma categoria mudou bastante em relação ao mês anterior. Quer olhar no Raio-X?",
+        _ => "O mês fechou. Quer ver o Raio-X da Vida Financeira?"
+    };
 }

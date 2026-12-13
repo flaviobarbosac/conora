@@ -30,6 +30,7 @@ public sealed class EntryService
     private readonly PendingDebtService _debts;
     private readonly BudgetService _budgets;
     private readonly BudgetAttentionNotifier _attention;
+    private readonly Engagement.FamilyActivityNotifier _familyPush;
 
     public EntryService(
         IFinanceRepository repo,
@@ -46,7 +47,8 @@ public sealed class EntryService
         IConsultantScope scope,
         PendingDebtService debts,
         BudgetService budgets,
-        BudgetAttentionNotifier attention)
+        BudgetAttentionNotifier attention,
+        Engagement.FamilyActivityNotifier familyPush)
     {
         _repo = repo;
         _audits = audits;
@@ -63,6 +65,7 @@ public sealed class EntryService
         _debts = debts;
         _budgets = budgets;
         _attention = attention;
+        _familyPush = familyPush;
     }
 
     private async Task SignalAttentionAsync(IEnumerable<(string Ym, Guid? CategoryId)> items, CancellationToken ct)
@@ -275,10 +278,13 @@ public sealed class EntryService
         }
 
         _repo.AddRange(created);
+        string? goalReachedProject = null;
         foreach (var entry in created)
         {
             await EntryLedger.ApplyAsync(_repo, entry, 1, ct);
-            await ApplyProjectAsync(entry, 1, ct);
+            var projectHit = await ApplyProjectAsync(entry, 1, ct);
+            if (projectHit.GoalReached)
+                goalReachedProject ??= projectHit.ProjectName;
             await ApplyPatrimonyAsync(entry, 1, ct);
             await ApplyLifeProjectAssetAsync(entry, 1, ct);
         }
@@ -295,6 +301,10 @@ public sealed class EntryService
             new { request.Type, request.Amount, Count = count, Competence = competences[0] });
         await _uow.SaveChangesAsync(ct);
         await SignalAttentionAsync(created.Select(entry => (entry.CompetenceYm, entry.CategoryId)), ct);
+        if (request.Type == EntryType.Expense)
+            await _familyPush.NotifyExpenseAsync(ct);
+        if (goalReachedProject is not null)
+            await _familyPush.NotifyGoalReachedAsync(goalReachedProject, ct);
         return created.Select(e => ToResponse(e)).ToList();
     }
 
@@ -332,7 +342,7 @@ public sealed class EntryService
         if (_scope.IsActive && _scope.ActorUsuarioId is Guid actorId)
             entry.StampActor(actorId);
         await EntryLedger.ApplyAsync(_repo, entry, 1, ct);
-        await ApplyProjectAsync(entry, 1, ct);
+        var projectHit = await ApplyProjectAsync(entry, 1, ct);
         await ApplyPatrimonyAsync(entry, 1, ct);
         await ApplyLifeProjectAssetAsync(entry, 1, ct);
 
@@ -353,6 +363,8 @@ public sealed class EntryService
         AuditRecorder.Record(_audits, _correlation, "Entry", entry.Id, "EntryUpdated", new { entry.Type, entry.Amount, entry.CompetenceYm });
         await _uow.SaveChangesAsync(ct);
         await SignalAttentionAsync([(entry.CompetenceYm, entry.CategoryId)], ct);
+        if (projectHit.GoalReached && projectHit.ProjectName is not null)
+            await _familyPush.NotifyGoalReachedAsync(projectHit.ProjectName, ct);
         return ToResponse(entry);
     }
 
@@ -626,28 +638,39 @@ public sealed class EntryService
         return pid;
     }
 
-    private async Task ApplyProjectAsync(Entry entry, int sign, CancellationToken ct)
+    private async Task<(bool GoalReached, string? ProjectName)> ApplyProjectAsync(Entry entry, int sign, CancellationToken ct)
     {
         if (entry.Type == EntryType.ProjectContribution && entry.LifeProjectId is Guid pid)
         {
             var linked = await RequireVisibleProjectAsync(pid, ct, track: true);
-            linked.ApplyContribution(entry.Amount * sign);
-            return;
+            return ApplyProjectDelta(linked, entry.Amount * sign);
         }
 
         if (entry.Type != EntryType.Income || entry.CategoryId is not Guid categoryId)
-            return;
+            return (false, null);
 
         var category = await _repo.FirstOrDefaultAsync<Category>(c => c.Id == categoryId, ct, track: false);
         if (category?.Section != CategorySection.LifeProject)
-            return;
+            return (false, null);
 
         var peers = await _family.GetReadableUsuarioIdsAsync(ct);
         var matches = await _repo.ListForUsuariosAsync<LifeProject>(peers, p => p.CategoryId == categoryId, ct, track: true);
         var project = entry.LifeProjectId is Guid linkedId
             ? matches.FirstOrDefault(p => p.Id == linkedId)
             : matches.Count == 1 ? matches[0] : null;
-        project?.ApplyContribution(entry.Amount * sign);
+        if (project is null)
+            return (false, null);
+        return ApplyProjectDelta(project, entry.Amount * sign);
+    }
+
+    private static (bool GoalReached, string? ProjectName) ApplyProjectDelta(LifeProject project, decimal delta)
+    {
+        var before = project.AccumulatedAmount;
+        project.ApplyContribution(delta);
+        var reached = delta > 0
+                      && before < project.GoalAmount
+                      && project.AccumulatedAmount >= project.GoalAmount;
+        return (reached, reached ? project.Name : null);
     }
 
     /// <summary>

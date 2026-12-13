@@ -6,27 +6,31 @@ namespace Conora.UnitTests;
 public class BillsDueTodayCopyTests
 {
     [Fact]
-    public void Body_lists_the_names()
+    public void Body_names_one_or_many_accounts()
     {
-        Assert.Equal("Aluguel, Luz, Internet", BillsDueTodayCopy.Body(["Aluguel", "Luz", "Internet"]));
+        Assert.Equal(
+            "A conta de Aluguel vence depois de amanhã. Já está separada?",
+            BillsDueTodayCopy.Body(["Aluguel"]));
+        Assert.Equal(
+            "Contas vencendo depois de amanhã: Aluguel, Luz. Já estão separadas?",
+            BillsDueTodayCopy.Body(["Aluguel", "Luz"]));
     }
 
     [Fact]
-    public void Route_opens_the_month_xray()
+    public void Route_opens_the_budget()
     {
-        Assert.Equal("/raio-x?competenceYm=2026-11", BillsDueTodayCopy.Route("2026-11"));
+        Assert.Equal("/orcamento?competenceYm=2026-11", BillsDueTodayCopy.Route("2026-11"));
     }
 
     [Theory]
-    [InlineData(2026, 2, 31, 28, true)]
-    [InlineData(2026, 3, 31, 30, false)]
-    [InlineData(2026, 3, 31, 31, true)]
-    [InlineData(2026, 11, 30, 30, true)]
-    [InlineData(2026, 11, 30, 29, false)]
-    public void Due_day_matches_today_and_clamps_to_the_month_end(
-        int year, int month, int expenseDay, int today, bool due)
+    [InlineData(2026, 2, 28, "2026-02-26", true)]  // due 28 Feb, today 26 → 2 days ahead
+    [InlineData(2026, 2, 28, "2026-02-27", false)]
+    [InlineData(2026, 11, 30, "2026-11-28", true)]
+    [InlineData(2026, 11, 30, "2026-11-29", false)]
+    public void Due_in_two_days(int year, int month, int expenseDay, string todayIso, bool due)
     {
-        Assert.Equal(due, BillsDueTodayCopy.IsDueOn(year, month, expenseDay, today));
+        var today = DateTime.Parse(todayIso);
+        Assert.Equal(due, BillsDueTodayCopy.IsDueInTwoDays(year, month, expenseDay, today));
     }
 
     [Fact]

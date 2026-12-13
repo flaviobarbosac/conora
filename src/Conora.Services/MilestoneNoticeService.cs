@@ -82,7 +82,8 @@ public sealed class MilestoneNoticeService
             await _db.SaveChangesAsync(ct);
 
             await TryEmailAsync(user.Id, user.Email, user.Name, user.EmailsEnabled, highest, milestones.Count, link, ct);
-            await TryPushAsync(user.Id, highest, milestones.Count, ct);
+            if (user.PushNewsEnabled)
+                await TryPushAsync(user.Id, highest, milestones.Count, ct);
             told++;
         }
 

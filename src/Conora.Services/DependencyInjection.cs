@@ -59,6 +59,11 @@ public static class DependencyInjection
         services.AddScoped<VoiceCommandService>();
         services.AddScoped<WhatsAppService>();
         services.AddScoped<PushNotificationService>();
+        services.AddScoped<Engagement.EngagementDispatchService>();
+        services.AddScoped<Engagement.EngagementOrchestrator>();
+        services.AddScoped<Engagement.EngagementUserService>();
+        services.AddSingleton<Engagement.EngagementPeerDispatch>();
+        services.AddScoped<Engagement.FamilyActivityNotifier>();
         services.AddScoped<BudgetAttentionNotifier>();
         services.AddScoped<BillsDueTodayService>();
         services.AddScoped<ReceiptReader>();

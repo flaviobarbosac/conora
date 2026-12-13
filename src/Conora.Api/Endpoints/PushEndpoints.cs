@@ -1,6 +1,7 @@
 using Conora.Domain.Catalog;
 using Conora.Services;
 using Conora.Services.Contracts;
+using Conora.Services.Engagement;
 
 namespace Conora.Api.Endpoints;
 
@@ -19,6 +20,42 @@ public static class PushEndpoints
         group.MapPost("/tokens/unregister", async (UnregisterPushTokenRequest request, PushNotificationService service, CancellationToken ct) =>
         {
             await service.UnregisterAsync(request, ct);
+            return Results.NoContent();
+        });
+
+        group.MapPost("/opened", async (TouchOpenedRequest request, EngagementUserService service, CancellationToken ct) =>
+        {
+            await service.TouchOpenedAsync(request, ct);
+            return Results.NoContent();
+        });
+
+        group.MapPost("/permission-explained", async (EngagementUserService service, CancellationToken ct) =>
+        {
+            await service.MarkPermissionExplainedAsync(ct);
+            return Results.NoContent();
+        });
+
+        group.MapPost("/day-zero", async (EngagementUserService service, CancellationToken ct) =>
+        {
+            await service.MarkDayZeroAsync(ct);
+            return Results.NoContent();
+        });
+
+        group.MapPost("/snooze-daily", async (EngagementUserService service, CancellationToken ct) =>
+        {
+            await service.SnoozeDailyReminderAsync(ct);
+            return Results.NoContent();
+        });
+
+        group.MapPost("/restart-from-zero", async (EngagementUserService service, CancellationToken ct) =>
+        {
+            await service.RestartFromZeroAsync(ct);
+            return Results.NoContent();
+        });
+
+        group.MapPost("/prior-tracking", async (PriorTrackingRequest request, EngagementUserService service, CancellationToken ct) =>
+        {
+            await service.SetPriorTrackingAsync(request, ct);
             return Results.NoContent();
         });
 

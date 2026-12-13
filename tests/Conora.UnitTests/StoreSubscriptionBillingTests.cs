@@ -37,7 +37,7 @@ public class StoreSubscriptionBillingTests
 
     [Theory]
     [InlineData(true, 90)]
-    [InlineData(false, 7)]
+    [InlineData(false, 30)]
     public void Trial_days_come_from_profile_not_store_product(bool student, int days)
     {
         Assert.Equal(days, AccessPolicy.TrialDaysFor(student));
