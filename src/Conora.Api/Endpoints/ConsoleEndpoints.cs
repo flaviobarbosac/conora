@@ -28,6 +28,87 @@ public static class ConsoleEndpoints
             return preview is null ? Results.NotFound() : Results.Ok(preview);
         }).WithTags("Console").RequireAuthorization();
 
+        app.MapPost("/console/emails/send", async (
+            HttpContext http,
+            ConsoleEmailSendRequest request,
+            ConsoleEmailSendService service,
+            CancellationToken ct) =>
+        {
+            if (!IsConsoleOperator(http))
+                return Forbidden();
+
+            return Results.Ok(await service.SendAsync(request, ct));
+        }).WithTags("Console").RequireAuthorization();
+
+        app.MapPost("/console/emails/personalizado/preview", (
+            HttpContext http,
+            ConsoleCustomEmailPreviewRequest request,
+            ConsoleEmailSendService service) =>
+        {
+            if (!IsConsoleOperator(http))
+                return Forbidden();
+
+            var subject = (request.Subject ?? "").Trim();
+            var message = (request.Message ?? "").Trim();
+            if (subject.Length == 0 || message.Length == 0)
+                return Results.BadRequest(new { title = "Informe assunto e mensagem." });
+
+            return Results.Ok(service.PreviewCustom(subject, message, request.Name ?? "você"));
+        }).WithTags("Console").RequireAuthorization();
+
+        app.MapGet("/console/whatsapp/janela", async (
+            Guid usuarioId,
+            HttpContext http,
+            ConsoleWhatsAppManualService service,
+            CancellationToken ct) =>
+        {
+            if (!IsConsoleOperator(http))
+                return Forbidden();
+
+            return Results.Ok(await service.WindowAsync(usuarioId, ct));
+        }).WithTags("Console").RequireAuthorization();
+
+        app.MapPost("/console/whatsapp/manual", async (
+            HttpContext http,
+            ConsoleWhatsAppManualRequest request,
+            ConsoleWhatsAppManualService service,
+            CancellationToken ct) =>
+        {
+            if (!IsConsoleOperator(http))
+                return Forbidden();
+
+            return Results.Ok(await service.SendAsync(request, ct));
+        }).WithTags("Console").RequireAuthorization();
+
+        app.MapPost("/console/push/send", async (
+            HttpContext http,
+            ConsolePushSendRequest request,
+            PushNotificationService service,
+            CancellationToken ct) =>
+        {
+            if (!IsConsoleOperator(http))
+                return Forbidden();
+
+            var title = string.IsNullOrWhiteSpace(request.Title) ? "Conora" : request.Title.Trim();
+            var body = (request.Body ?? "").Trim();
+            if (body.Length == 0)
+                return Results.BadRequest(new { title = "Informe a mensagem." });
+
+            var ids = (request.UserIds ?? []).Where(id => id != Guid.Empty).Distinct().ToList();
+            if (ids.Count == 0)
+                return Results.BadRequest(new { title = "Escolha ao menos uma pessoa." });
+
+            var result = await service.SendAsync(new SendPushRequest(title, body, null, ids), ct);
+            var skipped = Math.Max(0, ids.Count - result.Attempted);
+            // Attempted counts tokens, not people; report token-level outcome for the operator.
+            return Results.Ok(new ConsoleSendResult(
+                ids.Count,
+                result.Succeeded,
+                skipped,
+                result.Failed,
+                result.Detail ?? (result.Configured ? null : "FCM não configurado.")));
+        }).WithTags("Console").RequireAuthorization();
+
         app.MapGet("/console/kpis", async (HttpContext http, ConsoleService service, CancellationToken ct) =>
         {
             if (!IsConsoleOperator(http))

@@ -70,6 +70,22 @@ public class WhatsAppInboundTests
         Assert.Equal(WhatsAppInbound.Kind.Image, messages[1].Kind);
     }
 
+    [Fact]
+    public void Extract_reads_meta_unix_timestamp()
+    {
+        const string body = """
+            {"entry":[{"changes":[{"value":{"messages":[
+              {"from":"5527111","timestamp":"1765620000","type":"text","text":{"body":"oi"}}
+            ]}}]}]}
+            """;
+
+        var messages = WhatsAppInbound.Extract(body);
+        Assert.Single(messages);
+        Assert.Equal(
+            DateTimeOffset.FromUnixTimeSeconds(1765620000).UtcDateTime,
+            messages[0].ReceivedAtUtc);
+    }
+
     [Theory]
     [InlineData("Conor, o que você pode fazer pra mim?", WhatsAppInbound.QueryKind.Help)]
     [InlineData("o que você pode fazer por mim?", WhatsAppInbound.QueryKind.Help)]

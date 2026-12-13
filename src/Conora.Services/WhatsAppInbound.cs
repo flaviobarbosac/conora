@@ -11,7 +11,7 @@ public static class WhatsAppInbound
 
     public enum QueryKind { None, Help, Balance, Statement, Debts, Budget }
 
-    public sealed record Message(string From, Kind Kind, string? Text, string? MediaId);
+    public sealed record Message(string From, Kind Kind, string? Text, string? MediaId, DateTime ReceivedAtUtc);
 
     private static readonly string[] HelpWords =
     [
@@ -72,10 +72,11 @@ public static class WhatsAppInbound
                         if (string.IsNullOrWhiteSpace(from))
                             continue;
 
+                        var receivedAt = ReadTimestamp(message);
                         var type = message.TryGetProperty("type", out var typeEl) ? typeEl.GetString() : null;
                         if (type == "image" && TryMediaId(message, "image", out var imageId))
                         {
-                            list.Add(new Message(from, Kind.Image, null, imageId));
+                            list.Add(new Message(from, Kind.Image, null, imageId, receivedAt));
                             continue;
                         }
 
@@ -83,14 +84,14 @@ public static class WhatsAppInbound
                         if (type == "document" && IsReadableDocument(message)
                             && TryMediaId(message, "document", out var documentId))
                         {
-                            list.Add(new Message(from, Kind.Image, null, documentId));
+                            list.Add(new Message(from, Kind.Image, null, documentId, receivedAt));
                             continue;
                         }
 
                         var audioProperty = type == "voice" ? "voice" : type == "audio" ? "audio" : null;
                         if (audioProperty is not null && TryMediaId(message, audioProperty, out var audioId))
                         {
-                            list.Add(new Message(from, Kind.Audio, null, audioId));
+                            list.Add(new Message(from, Kind.Audio, null, audioId, receivedAt));
                             continue;
                         }
 
@@ -99,7 +100,7 @@ public static class WhatsAppInbound
                             text = b.GetString();
 
                         if (!string.IsNullOrWhiteSpace(text))
-                            list.Add(new Message(from, Kind.Text, text, null));
+                            list.Add(new Message(from, Kind.Text, text, null, receivedAt));
                     }
                 }
             }
@@ -319,6 +320,21 @@ public static class WhatsAppInbound
         var mime = mimeEl.GetString() ?? "";
         return mime.StartsWith("image/", StringComparison.OrdinalIgnoreCase)
                || mime.StartsWith("application/pdf", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static DateTime ReadTimestamp(JsonElement message)
+    {
+        if (message.TryGetProperty("timestamp", out var ts))
+        {
+            if (ts.ValueKind == JsonValueKind.String
+                && long.TryParse(ts.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var fromString))
+                return DateTimeOffset.FromUnixTimeSeconds(fromString).UtcDateTime;
+
+            if (ts.ValueKind == JsonValueKind.Number && ts.TryGetInt64(out var fromNumber))
+                return DateTimeOffset.FromUnixTimeSeconds(fromNumber).UtcDateTime;
+        }
+
+        return DateTime.UtcNow;
     }
 
     private static bool TryMediaId(JsonElement message, string propertyName, out string mediaId)

@@ -6,7 +6,7 @@ public interface IWhatsAppMessenger
 {
     bool IsConfigured { get; }
 
-    Task SendTextAsync(string phoneE164, string text, CancellationToken ct);
+    Task<WhatsAppSendResult> SendTextAsync(string phoneE164, string text, CancellationToken ct);
 
     /// <summary>Sends an approved template. Button suffix is only the path after the template's fixed URL.</summary>
     Task<WhatsAppSendResult> SendTemplateAsync(
