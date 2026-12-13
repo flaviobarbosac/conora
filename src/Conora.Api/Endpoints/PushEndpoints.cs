@@ -1,3 +1,4 @@
+using Conora.Domain.Catalog;
 using Conora.Services;
 using Conora.Services.Contracts;
 
@@ -32,8 +33,14 @@ public static class PushEndpoints
             return Results.Ok(await service.SendTestAsync(body, ct));
         });
 
-        group.MapPost("/send", async (SendPushRequest request, PushNotificationService service, CancellationToken ct) =>
-            Results.Ok(await service.SendAsync(request, ct)));
+        // Sending to other accounts is reserved for console operators; anyone else only reaches their own devices.
+        group.MapPost("/send", async (SendPushRequest request, HttpContext http, PushNotificationService service, CancellationToken ct) =>
+        {
+            if (request.UserIds is { Count: > 0 } && !ConsoleAccess.IsAllowed(http.User.FindFirst("email")?.Value))
+                return Results.Json(new { title = "Acesso negado" }, statusCode: StatusCodes.Status403Forbidden);
+
+            return Results.Ok(await service.SendAsync(request, ct));
+        });
 
         group.MapGet("/status", (PushNotificationService service) =>
             Results.Ok(new { configured = service.IsConfigured }));
