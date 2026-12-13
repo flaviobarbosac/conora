@@ -28,15 +28,15 @@ public class PlanAccessTests
 
     [Theory]
     [InlineData(0, AccessPhase.Trial, true)]
-    [InlineData(6, AccessPhase.Trial, true)]
-    [InlineData(7, AccessPhase.Blocked, false)]
+    [InlineData(29, AccessPhase.Trial, true)]
+    [InlineData(30, AccessPhase.Blocked, false)]
     [InlineData(40, AccessPhase.Blocked, false)]
-    public void Standard_trial_is_7_days_then_plans_screen(int days, AccessPhase expected, bool writable)
+    public void Standard_trial_is_30_days_then_plans_screen(int days, AccessPhase expected, bool writable)
     {
         var state = AccessPolicy.Evaluate(Created, null, Created.AddDays(days), isTrainingStudent: false);
 
         Assert.Equal(expected, state.Phase);
-        Assert.Equal(Created.AddDays(7), state.TrialEndsAt);
+        Assert.Equal(Created.AddDays(30), state.TrialEndsAt);
         Assert.Equal(writable, state.IsWritable);
     }
 
@@ -142,7 +142,7 @@ public class PlanAccessTests
             AccessPolicy.Evaluate(Created, null, Created.AddDays(40), isTrainingStudent: false, complimentaryIndefinite: true),
             null, false, false, false)));
         Assert.False(PlanService.HasFullAccess(new AccessSnapshot(
-            AccessPolicy.Evaluate(Created, null, Created.AddDays(8), isTrainingStudent: false),
+            AccessPolicy.Evaluate(Created, null, Created.AddDays(31), isTrainingStudent: false),
             null, false, false, false)));
         Assert.Equal(1, PlanCatalog.MaxExtraMembers(PlanTier.Family));
         Assert.Equal(5, PlanCatalog.MaxExtraMembers(PlanTier.FamilyPlus));
