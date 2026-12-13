@@ -27,7 +27,7 @@ Create a Firebase project, enable Cloud Messaging, and download a service-accoun
 | POST | `/push/tokens` | Register/update `{ "token", "platform": "ios\|android\|web" }` |
 | POST | `/push/tokens/unregister` | `{ "token" }` |
 | POST | `/push/test` | Push to **my** devices (optional body title/body) |
-| POST | `/push/send` | Push to my devices, or `userIds: [...]` for several users |
+| POST | `/push/send` | Push to my devices; `userIds: [...]` (other accounts) only for console operators, else 403 |
 
 ## How to test
 

@@ -31,6 +31,8 @@ services:
     logging: *default-logging
     env_file: .env.app
     volumes:
+      # Same secrets as the API: scheduled pushes need the FCM service account (Fcm__CredentialsPath).
+      - ./secrets:/run/secrets:ro
       - conora-receipts:/var/lib/conora/receipts
 
   caddy:

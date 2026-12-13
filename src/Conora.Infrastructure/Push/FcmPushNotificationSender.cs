@@ -112,7 +112,14 @@ public sealed class FcmPushNotificationSender : IPushNotificationSender
                 if (item.IsSuccess)
                     continue;
                 if (IsInvalidToken(item.Exception))
+                {
+                    // Logged because the token is removed right after: without this the cause is lost.
+                    _logger.LogWarning(
+                        "FCM rejected a token, it will be removed: {Code} {Message}",
+                        item.Exception?.MessagingErrorCode,
+                        item.Exception?.Message);
                     invalid.Add(batch[i]);
+                }
                 else
                     _logger.LogWarning(
                         "FCM send failed for a token: {Code} {Message}",
