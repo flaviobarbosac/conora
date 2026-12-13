@@ -27,17 +27,17 @@ public sealed class CloudApiWhatsAppMessenger : IWhatsAppMessenger
     public bool IsConfigured =>
         !string.IsNullOrWhiteSpace(_token) && !string.IsNullOrWhiteSpace(_phoneNumberId);
 
-    public async Task SendTextAsync(string phoneE164, string text, CancellationToken ct)
+    public async Task<WhatsAppSendResult> SendTextAsync(string phoneE164, string text, CancellationToken ct)
     {
         if (!IsConfigured)
         {
             _logger.LogInformation("WhatsApp outbound skipped (not configured) for {Phone}: {Text}", phoneE164, text);
-            return;
+            return new WhatsAppSendResult(false, "WhatsApp não configurado.");
         }
 
         var to = Regex.Replace(phoneE164, @"\D", "");
         if (string.IsNullOrWhiteSpace(to))
-            return;
+            return new WhatsAppSendResult(false, "Telefone inválido.");
 
         using var request = new HttpRequestMessage(HttpMethod.Post, $"{_phoneNumberId}/messages");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
@@ -50,11 +50,13 @@ public sealed class CloudApiWhatsAppMessenger : IWhatsAppMessenger
         });
 
         using var response = await _http.SendAsync(request, ct);
-        if (!response.IsSuccessStatusCode)
-        {
-            var body = await response.Content.ReadAsStringAsync(ct);
-            _logger.LogWarning("WhatsApp send failed for {Phone}: {Status} {Body}", phoneE164, (int)response.StatusCode, body);
-        }
+        if (response.IsSuccessStatusCode)
+            return new WhatsAppSendResult(true, null);
+
+        var body = await response.Content.ReadAsStringAsync(ct);
+        _logger.LogWarning("WhatsApp send failed for {Phone}: {Status} {Body}", phoneE164, (int)response.StatusCode, body);
+        var detail = body.Length <= 280 ? body : body[..280];
+        return new WhatsAppSendResult(false, detail);
     }
 
     public async Task<WhatsAppSendResult> SendTemplateAsync(

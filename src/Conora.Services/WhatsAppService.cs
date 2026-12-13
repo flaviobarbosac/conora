@@ -44,6 +44,7 @@ public sealed partial class WhatsAppService
     private readonly IGeminiClient _gemini;
     private readonly IWhatsAppMessenger _messenger;
     private readonly ReceiptIntakeService _receipts;
+    private readonly WhatsAppInboundWindowService _inboundWindows;
     private readonly IServiceScopeFactory _scopes;
     private readonly ILogger<WhatsAppService> _logger;
 
@@ -61,6 +62,7 @@ public sealed partial class WhatsAppService
         IGeminiClient gemini,
         IWhatsAppMessenger messenger,
         ReceiptIntakeService receipts,
+        WhatsAppInboundWindowService inboundWindows,
         IServiceScopeFactory scopes,
         ILogger<WhatsAppService> logger)
     {
@@ -77,6 +79,7 @@ public sealed partial class WhatsAppService
         _gemini = gemini;
         _messenger = messenger;
         _receipts = receipts;
+        _inboundWindows = inboundWindows;
         _scopes = scopes;
         _logger = logger;
     }
@@ -128,6 +131,8 @@ public sealed partial class WhatsAppService
     {
         foreach (var message in WhatsAppInbound.Extract(body))
         {
+            await RememberInboundAsync(message, ct);
+
             WhatsAppReply? reply = message.Kind switch
             {
                 WhatsAppInbound.Kind.Text => await HandleMessageAsync(message.From, message.Text!, ct),
@@ -146,6 +151,23 @@ public sealed partial class WhatsAppService
             {
                 // Reply delivery must not fail the webhook ack to Meta.
             }
+        }
+    }
+
+    private async Task RememberInboundAsync(WhatsAppInbound.Message message, CancellationToken ct)
+    {
+        try
+        {
+            var phone = WhatsAppLink.NormalizePhone(message.From);
+            var link = await _repo.FirstOrDefaultGlobalByKeyAsync<WhatsAppLink>(l => l.PhoneE164 == phone, ct);
+            if (link is null)
+                return;
+
+            await _inboundWindows.TouchAsync(link.UsuarioId, phone, message.ReceivedAtUtc, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "WhatsApp inbound window was not recorded for {From}", message.From);
         }
     }
 
@@ -314,6 +336,7 @@ public sealed partial class WhatsAppService
             try
             {
                 await LinkAsync(new LinkWhatsAppRequest(phone), ct);
+                await _inboundWindows.TouchAsync(userId, phone, DateTime.UtcNow, ct);
                 return new WhatsAppReply(phone, "Pronto. Este WhatsApp está conectado ao Conora. Pode mandar suas mensagens.");
             }
             catch (ValidationException ex)
