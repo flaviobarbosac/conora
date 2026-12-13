@@ -25,6 +25,7 @@ builder.Services.AddHostedService<UsageEmailWorker>();
 builder.Services.AddHostedService<BillsDueTodayWorker>();
 builder.Services.AddHostedService<EngagementWorker>();
 builder.Services.AddHostedService<WhatsAppLiveBroadcastWorker>();
+builder.Services.AddHostedService<WhatsAppInboundWindowPurgeWorker>();
 
 var host = builder.Build();
 await host.RunAsync();

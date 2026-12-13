@@ -2708,6 +2708,38 @@ namespace Conora.Infrastructure.Persistence.Migrations
                     b.ToTable("whatsapp_links", (string)null);
                 });
 
+            modelBuilder.Entity("Conora.Domain.Entities.WhatsAppInboundWindow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PhoneE164")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime>("ReceivedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UsuarioId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAtUtc")
+                        .HasDatabaseName("IX_whatsapp_inbound_windows_Expires");
+
+                    b.HasIndex("UsuarioId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_whatsapp_inbound_windows_Usuario");
+
+                    b.ToTable("whatsapp_inbound_windows", (string)null);
+                });
+
             modelBuilder.Entity("Conora.Domain.Entities.WhatsAppLiveBroadcastJob", b =>
                 {
                     b.Property<Guid>("Id")
