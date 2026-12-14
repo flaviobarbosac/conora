@@ -26,10 +26,7 @@ public static class AuthEndpoints
             Results.Ok(await service.AppleAsync(request, ct)));
 
         group.MapPost("/forgot-password", async (ForgotPasswordRequest request, AuthService service, CancellationToken ct) =>
-        {
-            await service.RequestPasswordResetAsync(request, ct);
-            return Results.NoContent();
-        });
+            Results.Ok(await service.RequestPasswordResetAsync(request, ct)));
 
         group.MapPost("/reset-password", async (ResetPasswordRequest request, AuthService service, CancellationToken ct) =>
         {

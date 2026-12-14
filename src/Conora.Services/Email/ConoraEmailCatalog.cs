@@ -173,10 +173,10 @@ public static class ConoraEmailCatalog
                 "Sem essa validação a conta não é criada.",
             ])
         {
-            Preheader = "Link válido por 10 minutos para criar sua conta Conora.",
+            Preheader = "Link válido por 7 dias para criar sua conta Conora.",
             ActionLabel = "Validar e-mail",
             ActionUrl = link,
-            Note = "O link expira em 10 minutos. Se você não pediu, ignore este e-mail.",
+            Note = "O link expira em 7 dias. Se você não pediu, ignore este e-mail.",
         });
 
     public static ConoraEmail Reset(string link) => new(

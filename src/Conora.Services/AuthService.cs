@@ -17,7 +17,7 @@ namespace Conora.Services;
 
 public sealed class AuthService
 {
-    private static readonly TimeSpan PreRegistrationTtl = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan PreRegistrationTtl = TimeSpan.FromDays(7);
     private const int MaxConfirmationClicks = 5;
     private static readonly TimeSpan PasswordResetTokenTtl = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan PasswordResetCoolDown = TimeSpan.FromMinutes(15);
@@ -39,6 +39,7 @@ public sealed class AuthService
     private readonly IGoogleTokenValidator _google;
     private readonly IAppleTokenValidator _apple;
     private readonly IEmailSender _email;
+    private readonly IWhatsAppMessenger _whatsApp;
     private readonly IConfiguration _config;
     private readonly IHostEnvironment _env;
     private readonly IHotmartCourseStore _hotmart;
@@ -59,6 +60,7 @@ public sealed class AuthService
         IGoogleTokenValidator google,
         IAppleTokenValidator apple,
         IEmailSender email,
+        IWhatsAppMessenger whatsApp,
         IConfiguration config,
         IHostEnvironment env,
         IHotmartCourseStore hotmart,
@@ -78,6 +80,7 @@ public sealed class AuthService
         _google = google;
         _apple = apple;
         _email = email;
+        _whatsApp = whatsApp;
         _config = config;
         _env = env;
         _hotmart = hotmart;
@@ -111,6 +114,9 @@ public sealed class AuthService
 
         await EnsurePreRegistrationSlotAsync(email, googleId: null, appleId: null, ct);
 
+        var useWhatsApp = IsWhatsAppChannel(request.Channel);
+        var phone = useWhatsApp ? NormalizeSignupWhatsApp(request.WhatsApp) : null;
+
         var token = NewRawToken();
         var pending = PreRegistration.CreatePassword(
             request.Name,
@@ -121,10 +127,20 @@ public sealed class AuthService
             DateTime.UtcNow.Add(PreRegistrationTtl),
             await IsTrainingStudentAsync(email, ct));
         if (_env.IsDevelopment())
+        {
+            if (useWhatsApp)
+                await SendSignupWhatsAppAsync(request.Name, phone!, token, ct);
             return await ConsumeLocalConfirmationAsync(pending, token, ct);
+        }
 
         _preRegistrations.Add(pending);
         await _uow.SaveChangesAsync(ct);
+        if (useWhatsApp)
+        {
+            await SendSignupWhatsAppAsync(request.Name, phone!, token, ct);
+            throw new ValidationException("whatsapp", PreRegistrationWhatsAppSentMessage(phone!));
+        }
+
         await SendPreRegistrationEmailAsync(email, token, ct);
         throw new ValidationException("email", PreRegistrationEmailSentMessage(email));
     }
@@ -306,7 +322,10 @@ public sealed class AuthService
     }
 
     private static string PreRegistrationEmailSentMessage(string email)
-        => $"Enviamos um e-mail de validação para {email}. Abra a mensagem e clique no link em até 10 minutos para criar sua conta.";
+        => $"Enviamos um e-mail de validação para {email}. Abra a mensagem e clique no link em até 7 dias para criar sua conta.";
+
+    private static string PreRegistrationWhatsAppSentMessage(string phone)
+        => $"Enviamos uma mensagem no WhatsApp {phone}. Toque em Validar conta. O link vale 7 dias.";
 
     private async Task<AuthResponse> ReuseConfirmedAccountAsync(
         PreRegistration pending,
@@ -347,7 +366,7 @@ public sealed class AuthService
         if (!user.EmailVerified)
             throw new ValidationException(
                 "email",
-                "Confirme seu e-mail pelo link que enviamos (válido por 10 minutos) para entrar.");
+                "Confirme seu e-mail pelo link que enviamos (válido por 7 dias) para entrar.");
         return await PersistSessionAsync(user, "TokenRefreshed", notifyWelcome: false, ct);
     }
 
@@ -372,7 +391,7 @@ public sealed class AuthService
             {
                 _preRegistrations.Remove(pending);
                 await _uow.SaveChangesAsync(ct);
-                throw new ValidationException("token", "Link expirado. Cadastre-se de novo — o link vale por 10 minutos.");
+                throw new ValidationException("token", "Link expirado. Cadastre-se de novo — o link vale por 7 dias.");
             }
 
             return await PromotePreRegistrationAsync(pending, ct);
@@ -396,11 +415,11 @@ public sealed class AuthService
     public async Task<int> PurgeExpiredPreRegistrationsAsync(CancellationToken ct)
         => await _preRegistrations.DeleteExpiredAsync(DateTime.UtcNow, ct);
 
-    public async Task RequestPasswordResetAsync(ForgotPasswordRequest request, CancellationToken ct)
+    public async Task<ForgotPasswordResponse> RequestPasswordResetAsync(ForgotPasswordRequest request, CancellationToken ct)
     {
         var user = await FindByLoginIdentifierAsync(request.Usuario, ct);
         if (user is null || !_access.Allows(user.Email))
-            return;
+            return new ForgotPasswordResponse(null);
 
         var cooldown = ConsoleAccess.IsAllowed(user.Email)
             ? OperatorPasswordResetCoolDown
@@ -438,19 +457,42 @@ public sealed class AuthService
             await _uow.SaveChangesAsync(innerCt);
         }, ct);
 
-        if (token is null)
-            return;
+        if (token is not null)
+        {
+            var link = AuthLink("redefinir-senha", token);
+            try
+            {
+                var reset = ConoraEmailCatalog.Reset(link);
+                await _email.SendAsync(user.Email, reset.Subject, reset.Content, ct);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Password reset email failed for {Email}.", user.Email);
+                throw new ValidationException("usuario", "Não foi possível enviar o e-mail. Tente de novo.");
+            }
+        }
 
-        var link = AuthLink("redefinir-senha", token);
-        try
-        {
-            var reset = ConoraEmailCatalog.Reset(link);
-            await _email.SendAsync(user.Email, reset.Subject, reset.Content, ct);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Password reset email failed for {Email}.", user.Email);
-        }
+        return new ForgotPasswordResponse(MaskEmail(user.Email));
+    }
+
+    /// <summary>
+    /// Local part keeps the first two characters and the last one. Domain keeps only the first character.
+    /// </summary>
+    internal static string MaskEmail(string email)
+    {
+        var at = email.IndexOf('@');
+        if (at < 1 || at >= email.Length - 1)
+            return "***";
+
+        var local = email[..at];
+        var domain = email[(at + 1)..];
+        var maskedLocal = local.Length <= 3
+            ? local
+            : local[..2] + new string('*', local.Length - 3) + local[^1];
+        var maskedDomain = domain.Length <= 1
+            ? domain
+            : domain[0] + new string('*', domain.Length - 1);
+        return maskedLocal + "@" + maskedDomain;
     }
 
     public async Task ResetPasswordAsync(ResetPasswordRequest request, CancellationToken ct)
@@ -682,10 +724,51 @@ public sealed class AuthService
             // Legacy unverified user rows: ask them to register again under the new flow.
             throw new ValidationException(
                 "email",
-                "Esta conta ainda não confirmou o e-mail. Cadastre-se de novo para receber um link válido por 10 minutos.");
+                "Esta conta ainda não confirmou o e-mail. Cadastre-se de novo para receber um link válido por 7 dias.");
         }
 
         return PersistSessionAsync(user, action, notifyWelcome: false, ct);
+    }
+
+    private static bool IsWhatsAppChannel(string? channel)
+    {
+        var value = (channel ?? "").Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(value) || value is "email" or "e-mail")
+            return false;
+        if (value is "whatsapp")
+            return true;
+        throw new ValidationException("channel", "Escolha e-mail ou WhatsApp.");
+    }
+
+    private static string NormalizeSignupWhatsApp(string? raw)
+    {
+        var digits = new string((raw ?? string.Empty).Where(char.IsDigit).ToArray());
+        if (digits.Length is 10 or 11)
+            digits = "55" + digits;
+        try
+        {
+            return WhatsAppLink.NormalizePhone(digits);
+        }
+        catch (ValidationException)
+        {
+            throw new ValidationException("whatsapp", "Informe o WhatsApp com DDD.");
+        }
+    }
+
+    private async Task SendSignupWhatsAppAsync(string name, string phone, string rawToken, CancellationToken ct)
+    {
+        var first = name.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? name.Trim();
+        if (first.Length > 60)
+            first = first[..60];
+
+        var result = await _whatsApp.SendTemplateAsync(phone, "conora_validar_conta", [first], rawToken, ct);
+        if (!result.Sent)
+        {
+            _logger.LogWarning("Signup WhatsApp failed for {Phone}: {Error}", phone, result.Error);
+            throw new ValidationException(
+                "whatsapp",
+                "Não foi possível enviar a mensagem no WhatsApp. Confira o número e tente de novo.");
+        }
     }
 
     private async Task SendPreRegistrationEmailAsync(string email, string rawToken, CancellationToken ct)
