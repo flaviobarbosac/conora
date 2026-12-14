@@ -108,13 +108,35 @@ public sealed class CloudApiWhatsAppMessenger : IWhatsAppMessenger
         });
 
         using var response = await _http.SendAsync(request, ct);
-        if (response.IsSuccessStatusCode)
-            return new WhatsAppSendResult(true, null);
-
         var body = await response.Content.ReadAsStringAsync(ct);
+        if (response.IsSuccessStatusCode)
+        {
+            _logger.LogInformation(
+                "WhatsApp template {Template} sent for {Phone}. MessageId {MessageId}",
+                templateName,
+                phoneE164,
+                ReadMessageId(body));
+            return new WhatsAppSendResult(true, null);
+        }
+
         _logger.LogWarning("WhatsApp template {Template} failed for {Phone}: {Status} {Body}", templateName, phoneE164, (int)response.StatusCode, body);
         var detail = body.Length <= 280 ? body : body[..280];
         return new WhatsAppSendResult(false, detail);
+    }
+
+    private static string? ReadMessageId(string body)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (!doc.RootElement.TryGetProperty("messages", out var messages) || messages.GetArrayLength() == 0)
+                return null;
+            return messages[0].TryGetProperty("id", out var id) ? id.GetString() : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     public async Task<(byte[] Bytes, string MimeType)?> DownloadMediaAsync(string mediaId, CancellationToken ct)

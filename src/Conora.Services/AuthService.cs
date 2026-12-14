@@ -120,7 +120,7 @@ public sealed class AuthService
         var useWhatsApp = IsWhatsAppChannel(request.Channel);
         var phone = useWhatsApp ? NormalizeSignupWhatsApp(request.WhatsApp) : null;
 
-        var token = NewRawToken();
+        var token = useWhatsApp ? NewSignupCode() : NewRawToken();
         var pending = PreRegistration.CreatePassword(
             request.Name,
             email,
@@ -129,18 +129,14 @@ public sealed class AuthService
             _tokens.HashRefreshToken(token),
             DateTime.UtcNow.Add(PreRegistrationTtl),
             await IsTrainingStudentAsync(email, ct));
-        if (_env.IsDevelopment())
-        {
-            if (useWhatsApp)
-                await SendSignupWhatsAppAsync(request.Name, phone!, token, ct);
+        if (_env.IsDevelopment() && !useWhatsApp)
             return await ConsumeLocalConfirmationAsync(pending, token, ct);
-        }
 
         _preRegistrations.Add(pending);
         await _uow.SaveChangesAsync(ct);
         if (useWhatsApp)
         {
-            await SendSignupWhatsAppAsync(request.Name, phone!, token, ct);
+            await SendSignupWhatsAppAsync(phone!, token, ct);
             throw new ValidationException("whatsapp", PreRegistrationWhatsAppSentMessage(phone!));
         }
 
@@ -328,7 +324,7 @@ public sealed class AuthService
         => $"Enviamos um e-mail de validação para {email}. Abra a mensagem e clique no link em até 7 dias para criar sua conta.";
 
     private static string PreRegistrationWhatsAppSentMessage(string phone)
-        => $"Enviamos uma mensagem no WhatsApp {phone}. Toque em Validar conta. O link vale 7 dias.";
+        => $"Enviamos uma mensagem no WhatsApp {phone}. Digite o código de 6 dígitos. Ele vale 7 dias.";
 
     private async Task<AuthResponse> ReuseConfirmedAccountAsync(
         PreRegistration pending,
@@ -758,16 +754,14 @@ public sealed class AuthService
         }
     }
 
-    private async Task SendSignupWhatsAppAsync(string name, string phone, string rawToken, CancellationToken ct)
+    private async Task SendSignupWhatsAppAsync(string phone, string code, CancellationToken ct)
     {
-        var first = name.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? name.Trim();
-        if (first.Length > 60)
-            first = first[..60];
-
-        var result = await _whatsApp.SendTemplateAsync(phone, "conora_validar_conta", [first], rawToken, ct);
+        // Authentication template: the same short code fills {{1}} and the copy-code button.
+        // The pre-registration still stores the hash of this code and expires in 7 days.
+        var result = await _whatsApp.SendTemplateAsync(phone, "conora_validar_conta", [code], code, ct);
         if (!result.Sent)
         {
-            _logger.LogWarning("Signup WhatsApp failed for {Phone}: {Error}", phone, result.Error);
+            _logger.LogWarning("Signup WhatsApp Cloud API failed for {Phone}: {Error}", phone, result.Error);
             throw new ValidationException(
                 "whatsapp",
                 "Não foi possível enviar a mensagem no WhatsApp. Confira o número e tente de novo.");
@@ -854,6 +848,9 @@ public sealed class AuthService
 
     private static string NewRawToken()
         => Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+
+    private static string NewSignupCode()
+        => RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
 
     private async Task<AuthResponse> PersistSessionAsync(User user, string action, bool notifyWelcome, CancellationToken ct)
     {
