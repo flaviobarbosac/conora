@@ -126,9 +126,43 @@ public sealed partial class WhatsAppService
         await _uow.SaveChangesAsync(ct);
     }
 
+    /// <summary>Blocks a reply when the number cannot be shaped as 55 + DDD + subscriber number.</summary>
+    private async Task SendCheckedAsync(string phone, string text, CancellationToken ct)
+    {
+        if (WhatsAppLink.ToCloudDigits(phone) is null)
+        {
+            _logger.LogWarning("Envio WhatsApp barrado. Telefone inválido para o código 55: {Phone}", phone);
+            return;
+        }
+
+        await _messenger.SendTextAsync(phone, text, ct);
+    }
+
     /// <summary>Handles a Cloud API webhook body, creates entries when needed, and sends WhatsApp replies.</summary>
     public async Task HandleWebhookAsync(string body, CancellationToken ct)
     {
+        foreach (var delivery in WhatsAppInbound.ExtractDeliveries(body))
+        {
+            if (delivery.Status is "failed" or "undelivered")
+            {
+                _logger.LogWarning(
+                    "WhatsApp delivery {Status} for {Recipient}. MessageId {MessageId}. Code {Code}. {Title}",
+                    delivery.Status,
+                    delivery.Recipient,
+                    delivery.MessageId,
+                    delivery.ErrorCode,
+                    delivery.ErrorTitle);
+            }
+            else
+            {
+                _logger.LogInformation(
+                    "WhatsApp delivery {Status} for {Recipient}. MessageId {MessageId}",
+                    delivery.Status,
+                    delivery.Recipient,
+                    delivery.MessageId);
+            }
+        }
+
         foreach (var message in WhatsAppInbound.Extract(body))
         {
             await RememberInboundAsync(message, ct);
@@ -145,7 +179,7 @@ public sealed partial class WhatsAppService
 
             try
             {
-                await _messenger.SendTextAsync(reply.PhoneE164, reply.Text, ct);
+                await SendCheckedAsync(reply.PhoneE164, reply.Text, ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -220,7 +254,7 @@ public sealed partial class WhatsAppService
         try
         {
             await _plan.EnsureWritableAsync(ct);
-            await _messenger.SendTextAsync(phone, "Recebi a foto, estou lendo.", ct);
+            await SendCheckedAsync(phone, "Recebi a foto, estou lendo.", ct);
             ContinueImage(phone, mediaId, link.UsuarioId);
             return null;
         }
@@ -253,7 +287,7 @@ public sealed partial class WhatsAppService
         try
         {
             var text = await ReceiptOutcomeTextAsync(intake, phone, ct);
-            await _messenger.SendTextAsync(phone, text, ct);
+            await SendCheckedAsync(phone, text, ct);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -287,7 +321,7 @@ public sealed partial class WhatsAppService
             var media = await _messenger.DownloadMediaAsync(mediaId, ct);
             if (media is null)
             {
-                await _messenger.SendTextAsync(phone, "Não consegui baixar a sua foto no WhatsApp. Envie de novo, por favor.", ct);
+                await SendCheckedAsync(phone, "Não consegui baixar a sua foto no WhatsApp. Envie de novo, por favor.", ct);
                 return;
             }
 
@@ -301,7 +335,7 @@ public sealed partial class WhatsAppService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogWarning(ex, "WhatsApp photo was not accepted for {Phone}", phone);
-            await _messenger.SendTextAsync(phone, "Não consegui processar a foto. Tente de novo em instantes.", ct);
+            await SendCheckedAsync(phone, "Não consegui processar a foto. Tente de novo em instantes.", ct);
         }
     }
 

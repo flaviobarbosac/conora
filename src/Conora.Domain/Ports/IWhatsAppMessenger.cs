@@ -1,6 +1,6 @@
 namespace Conora.Domain.Ports;
 
-public readonly record struct WhatsAppSendResult(bool Sent, string? Error);
+public readonly record struct WhatsAppSendResult(bool Sent, string? Error, string? MessageId = null);
 
 public interface IWhatsAppMessenger
 {

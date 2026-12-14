@@ -21,6 +21,20 @@ public class WhatsAppLink : ModelBase, ITenantOwned
         return "+" + digits;
     }
 
+    /// <summary>
+    /// Digits for the Cloud API: 55 + DDD + number (12 digits for a landline, 13 for a mobile).
+    /// Leading zeros are removed. A number that cannot reach that shape is rejected.
+    /// </summary>
+    public static string? ToCloudDigits(string? phone)
+    {
+        var digits = new string((phone ?? "").Where(char.IsDigit).ToArray()).TrimStart('0');
+        if (digits.Length is 10 or 11)
+            digits = "55" + digits;
+        if (digits.Length is not (12 or 13) || !digits.StartsWith("55", StringComparison.Ordinal))
+            return null;
+        return digits;
+    }
+
     public static WhatsAppLink Create(string phone) => new()
     {
         PhoneE164 = NormalizePhone(phone),

@@ -57,6 +57,103 @@ public class CloudApiWhatsAppMessengerTests
         Assert.Equal("483920", button.GetProperty("parameters")[0].GetProperty("text").GetString());
     }
 
+    [Theory]
+    [InlineData("5527999296013", "5527999296013")]
+    [InlineData("27999296013", "5527999296013")]
+    [InlineData("2733334444", "552733334444")]
+    [InlineData("0027999296013", "5527999296013")]
+    [InlineData("005527999296013", "5527999296013")]
+    public async Task Number_is_normalized_to_country_code_before_meta(string raw, string expected)
+    {
+        string? body = null;
+        var handler = new StubHandler(async request =>
+        {
+            body = request.Content is null ? null : await request.Content.ReadAsStringAsync();
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"messages":[{"id":"wamid.LOCAL"}]}""", Encoding.UTF8, "application/json"),
+            };
+        });
+
+        var messenger = Create("token", "1099", handler);
+        var result = await messenger.SendTemplateAsync(
+            raw,
+            "conora_live_lembrete",
+            ["Flavio", "Live de teste", "19h"],
+            "live/teste",
+            CancellationToken.None);
+
+        Assert.True(result.Sent);
+        using var json = JsonDocument.Parse(body!);
+        Assert.Equal(expected, json.RootElement.GetProperty("to").GetString());
+    }
+
+    [Theory]
+    [InlineData("999")]
+    [InlineData("000")]
+    [InlineData("279999296013")]
+    public async Task Number_that_cannot_take_the_country_code_is_blocked(string raw)
+    {
+        var called = false;
+        var handler = new StubHandler(_ =>
+        {
+            called = true;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+        });
+
+        var messenger = Create("token", "1099", handler);
+        var result = await messenger.SendTemplateAsync(raw, "conora_live_lembrete", ["Flavio"], null, CancellationToken.None);
+
+        Assert.False(called);
+        Assert.False(result.Sent);
+        Assert.Contains("55", result.Error);
+    }
+
+    [Fact]
+    public async Task Local_number_receives_the_country_code_before_meta()
+    {
+        string? body = null;
+        var handler = new StubHandler(async request =>
+        {
+            body = request.Content is null ? null : await request.Content.ReadAsStringAsync();
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"messages":[{"id":"wamid.LOCAL"}]}""", Encoding.UTF8, "application/json"),
+            };
+        });
+
+        var messenger = Create("token", "1099", handler);
+        var result = await messenger.SendTemplateAsync(
+            "27992969013",
+            "conora_live_lembrete",
+            ["Flavio", "Live de teste", "19h"],
+            "live/teste",
+            CancellationToken.None);
+
+        Assert.True(result.Sent);
+        using var json = JsonDocument.Parse(body!);
+        Assert.Equal("5527992969013", json.RootElement.GetProperty("to").GetString());
+        Assert.Equal("conora_live_lembrete", json.RootElement.GetProperty("template").GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public async Task Short_number_is_rejected_before_meta()
+    {
+        var called = false;
+        var handler = new StubHandler(_ =>
+        {
+            called = true;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+        });
+
+        var messenger = Create("token", "1099", handler);
+        var result = await messenger.SendTemplateAsync("999", "conora_live_lembrete", ["Flavio"], null, CancellationToken.None);
+
+        Assert.False(called);
+        Assert.False(result.Sent);
+        Assert.Contains("inválido", result.Error, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public async Task Missing_credentials_does_not_call_the_cloud_api()
     {

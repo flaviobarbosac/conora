@@ -13,6 +13,8 @@ public static class WhatsAppInbound
 
     public sealed record Message(string From, Kind Kind, string? Text, string? MediaId, DateTime ReceivedAtUtc);
 
+    public sealed record Delivery(string MessageId, string Status, string Recipient, int? ErrorCode, string? ErrorTitle);
+
     private static readonly string[] HelpWords =
     [
         "o que voce pode fazer por mim", "o que voce pode fazer pra mim", "o que voce pode fazer",
@@ -101,6 +103,62 @@ public static class WhatsAppInbound
 
                         if (!string.IsNullOrWhiteSpace(text))
                             list.Add(new Message(from, Kind.Text, text, null, receivedAt));
+                    }
+                }
+            }
+
+            return list;
+        }
+    }
+
+    /// <summary>Delivery receipts Meta posts on the same webhook. Accepted (HTTP 200) is not delivered.</summary>
+    public static IReadOnlyList<Delivery> ExtractDeliveries(string body)
+    {
+        if (!TryParse(body, out var doc))
+            return [];
+
+        using (doc)
+        {
+            var list = new List<Delivery>();
+            if (!doc.RootElement.TryGetProperty("entry", out var entries) || entries.ValueKind != JsonValueKind.Array)
+                return list;
+
+            foreach (var entry in entries.EnumerateArray())
+            {
+                if (!entry.TryGetProperty("changes", out var changes) || changes.ValueKind != JsonValueKind.Array)
+                    continue;
+
+                foreach (var change in changes.EnumerateArray())
+                {
+                    if (!change.TryGetProperty("value", out var value)
+                        || !value.TryGetProperty("statuses", out var statuses)
+                        || statuses.ValueKind != JsonValueKind.Array)
+                        continue;
+
+                    foreach (var status in statuses.EnumerateArray())
+                    {
+                        var id = status.TryGetProperty("id", out var idEl) ? idEl.GetString() : null;
+                        var name = status.TryGetProperty("status", out var nameEl) ? nameEl.GetString() : null;
+                        var recipient = status.TryGetProperty("recipient_id", out var recipientEl) ? recipientEl.GetString() : null;
+                        if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(recipient))
+                            continue;
+
+                        int? code = null;
+                        string? title = null;
+                        if (status.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Array)
+                        {
+                            var error = errors.EnumerateArray().FirstOrDefault();
+                            if (error.ValueKind == JsonValueKind.Object)
+                            {
+                                if (error.TryGetProperty("code", out var codeEl) && codeEl.TryGetInt32(out var parsed))
+                                    code = parsed;
+                                title = error.TryGetProperty("title", out var titleEl) ? titleEl.GetString()
+                                    : error.TryGetProperty("message", out var messageEl) ? messageEl.GetString()
+                                    : null;
+                            }
+                        }
+
+                        list.Add(new Delivery(id, name, recipient, code, title));
                     }
                 }
             }

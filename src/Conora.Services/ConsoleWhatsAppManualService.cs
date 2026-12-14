@@ -40,10 +40,10 @@ public sealed class ConsoleWhatsAppManualService
         if (template == "livre")
             return await SendFreeAsync(ids, request.Message, ct);
 
-        if (template is not ("convite" or "confirmacao" or "lembrete" or "agora"))
+        if (template is not ("convite" or "confirmacao" or "lembrete" or "agora" or "boasvindas"))
             throw new ValidationException("template", "Modelo inválido.");
 
-        var result = await _live.SendAsync(
+        var result = await _live.SendToAccountPhoneAsync(
             new LiveBroadcastRequest(
                 template,
                 ids,
@@ -92,8 +92,12 @@ public sealed class ConsoleWhatsAppManualService
             return new ConsoleSendResult(1, 0, 1, 0, "A pessoa não tem WhatsApp vinculado.");
 
         var result = await _whatsApp.SendTextAsync(phone, text, ct);
-        return result.Sent
-            ? new ConsoleSendResult(1, 1, 0, 0, null)
-            : new ConsoleSendResult(1, 0, 0, 1, result.Error);
+        if (!result.Sent)
+            return new ConsoleSendResult(1, 0, 0, 1, result.Error ?? "O WhatsApp não aceitou a mensagem.");
+
+        var detail = string.IsNullOrWhiteSpace(result.MessageId)
+            ? "A Meta aceitou o envio, sem identificador."
+            : "Identificador: " + result.MessageId;
+        return new ConsoleSendResult(1, 1, 0, 0, detail);
     }
 }
