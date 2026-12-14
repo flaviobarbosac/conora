@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Conora.Domain.Entities;
 using Conora.Domain.Ports;
 using Microsoft.Extensions.Logging;
 
@@ -79,8 +80,14 @@ public sealed class SesFeedbackService
             return;
         }
 
-        // Transient bounces (mailbox full, message too large, greylisting) recover on their own:
-        // suppressing them would block a real customer forever. Only hard bounces are suppressed.
+        // A mailbox-full bounce still arrives after SES accepted the message. Store it so signup
+        // can offer WhatsApp. Other transient bounces recover and stay off the list.
+        if (reason == "Bounce" && IsMailboxFullBounce(root))
+        {
+            await StoreAsync(root, "Bounce", EmailSuppression.ReasonMailboxFull, ct);
+            return;
+        }
+
         if (reason == "Bounce" && !IsPermanentBounce(root))
         {
             _logger.LogInformation("SES transient bounce not suppressed. Destination={Destination}",
@@ -88,16 +95,51 @@ public sealed class SesFeedbackService
             return;
         }
 
+        await StoreAsync(root, reason, reason, ct);
+    }
+
+    private async Task StoreAsync(JsonElement root, string recipientReason, string storedReason, CancellationToken ct)
+    {
         var messageId = root.TryGetProperty("mail", out var mail)
             && mail.TryGetProperty("messageId", out var mid)
             ? mid.GetString()
             : null;
 
-        foreach (var email in ExtractRecipients(root, reason))
+        foreach (var email in ExtractRecipients(root, recipientReason))
         {
-            await _suppressions.UpsertAsync(email, reason, messageId, ct);
-            _logger.LogWarning("E-mail suppressed from SES {Reason}: {Email}", reason, email);
+            await _suppressions.UpsertAsync(email, storedReason, messageId, ct);
+            _logger.LogWarning("E-mail suppressed from SES {Reason}: {Email}", storedReason, email);
         }
+    }
+
+    private static bool IsMailboxFullBounce(JsonElement root)
+    {
+        if (!root.TryGetProperty("bounce", out var bounce))
+            return false;
+
+        if (bounce.TryGetProperty("bounceSubType", out var subType)
+            && string.Equals(subType.GetString(), "MailboxFull", StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        if (!bounce.TryGetProperty("bouncedRecipients", out var recipients)
+            || recipients.ValueKind != JsonValueKind.Array)
+            return false;
+
+        foreach (var item in recipients.EnumerateArray())
+        {
+            var status = item.TryGetProperty("status", out var statusNode) ? statusNode.GetString() : null;
+            var diagnostic = item.TryGetProperty("diagnosticCode", out var diagnosticNode) ? diagnosticNode.GetString() : null;
+            var text = $"{status} {diagnostic}";
+            if (text.Contains("mailbox full", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("over quota", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("quota exceeded", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("inbox full", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("5.2.2", StringComparison.Ordinal)
+                || text.Contains("4.2.2", StringComparison.Ordinal))
+                return true;
+        }
+
+        return false;
     }
 
     // A bounce without bounceType is treated as permanent to keep the previous, safer behavior.

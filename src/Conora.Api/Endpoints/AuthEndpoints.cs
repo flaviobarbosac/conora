@@ -16,6 +16,9 @@ public static class AuthEndpoints
             return Results.Created("/users/me", result);
         });
 
+        group.MapPost("/register/delivery", async (SignupDeliveryRequest request, AuthService service, CancellationToken ct) =>
+            Results.Ok(await service.SignupDeliveryAsync(request.Email, ct)));
+
         group.MapPost("/login", async (LoginRequest request, AuthService service, CancellationToken ct) =>
             Results.Ok(await service.LoginAsync(request, ct)));
 

@@ -39,6 +39,7 @@ public sealed class AuthService
     private readonly IGoogleTokenValidator _google;
     private readonly IAppleTokenValidator _apple;
     private readonly IEmailSender _email;
+    private readonly IEmailSuppressionStore _suppressions;
     private readonly IWhatsAppMessenger _whatsApp;
     private readonly IConfiguration _config;
     private readonly IHostEnvironment _env;
@@ -60,6 +61,7 @@ public sealed class AuthService
         IGoogleTokenValidator google,
         IAppleTokenValidator apple,
         IEmailSender email,
+        IEmailSuppressionStore suppressions,
         IWhatsAppMessenger whatsApp,
         IConfiguration config,
         IHostEnvironment env,
@@ -80,6 +82,7 @@ public sealed class AuthService
         _google = google;
         _apple = apple;
         _email = email;
+        _suppressions = suppressions;
         _whatsApp = whatsApp;
         _config = config;
         _env = env;
@@ -782,7 +785,7 @@ public sealed class AuthService
         catch (Exception ex) when (IsMailboxDeliveryFailure(ex))
         {
             _logger.LogWarning(ex, "Pre-registration email bounced for {Email}.", email);
-            throw new ValidationException("email", MailboxFullMessage, MailboxFullCode);
+            throw new ValidationException("email", MailboxFullMessage, EmailSuppression.ReasonMailboxFull);
         }
         catch (Exception ex)
         {
@@ -791,7 +794,22 @@ public sealed class AuthService
         }
     }
 
-    private const string MailboxFullCode = "mailbox-full";
+    public async Task<SignupDeliveryResponse> SignupDeliveryAsync(string? email, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(email))
+            return new SignupDeliveryResponse(null, null);
+
+        var normalized = email.Trim().ToLowerInvariant();
+        var pending = await _preRegistrations.FindByEmailAsync(normalized, ct);
+        if (pending is null || pending.ExpiresAtUtc <= DateTime.UtcNow || pending.FirstConsumedAtUtc is not null)
+            return new SignupDeliveryResponse(null, null);
+
+        var reason = await _suppressions.FindReasonAsync(normalized, ct);
+        if (!string.Equals(reason, EmailSuppression.ReasonMailboxFull, StringComparison.OrdinalIgnoreCase))
+            return new SignupDeliveryResponse(null, null);
+
+        return new SignupDeliveryResponse(EmailSuppression.ReasonMailboxFull, MailboxFullMessage);
+    }
 
     private const string MailboxFullMessage =
         "Não foi possível enviar o e-mail porque a caixa postal está cheia ou com problema.";

@@ -4,6 +4,7 @@ namespace Conora.Domain.Entities;
 public class EmailSuppression
 {
     public const string ReasonUserOptOut = "UserOptOut";
+    public const string ReasonMailboxFull = "mailbox-full";
 
     public string Email { get; set; } = default!;
     public string Reason { get; set; } = default!;

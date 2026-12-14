@@ -19,3 +19,5 @@ public sealed record ResetPasswordRequest(string Token, string Password);
 public sealed record ChangePasswordRequest(string Password, string? CurrentPassword = null);
 public sealed record VerifyEmailRequest(string Token);
 public sealed record AuthResponse(Guid UserId, string Email, string AccessToken, string RefreshToken, DateTime AccessExpiresAtUtc);
+public sealed record SignupDeliveryRequest(string Email);
+public sealed record SignupDeliveryResponse(string? Code, string? Message);

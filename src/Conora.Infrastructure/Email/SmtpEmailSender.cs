@@ -2,6 +2,7 @@ using System.IO;
 using System.Net;
 using System.Net.Mail;
 using System.Text;
+using Conora.Domain.Entities;
 using Conora.Domain.Ports;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -30,6 +31,8 @@ public sealed class SmtpEmailSender : IEmailSender
         if (suppressionReason is not null)
         {
             _logger.LogWarning("E-mail bloqueado ({Reason}). To={To} Subject={Subject}", suppressionReason, to, subject);
+            if (string.Equals(suppressionReason, EmailSuppression.ReasonMailboxFull, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException($"E-mail bloqueado por mailbox full: {to}");
             if (string.Equals(suppressionReason, "Bounce", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException($"E-mail bloqueado por bounce SES: {to}");
             throw new InvalidOperationException($"E-mail bloqueado por supressão/opt-out: {to}");
