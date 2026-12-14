@@ -11,6 +11,8 @@ public sealed class ValidationException : DomainException
 {
     public IReadOnlyDictionary<string, string[]> Errors { get; }
 
+    public string? Code { get; }
+
     public ValidationException(IReadOnlyDictionary<string, string[]> errors)
         : base("Um ou mais campos são inválidos.")
     {
@@ -20,6 +22,12 @@ public sealed class ValidationException : DomainException
     public ValidationException(string field, string error)
         : this(new Dictionary<string, string[]> { [field] = new[] { error } })
     {
+    }
+
+    public ValidationException(string field, string error, string code)
+        : this(field, error)
+    {
+        Code = code;
     }
 }
 
