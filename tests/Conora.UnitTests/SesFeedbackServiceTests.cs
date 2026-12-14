@@ -67,6 +67,45 @@ public class SesFeedbackServiceTests
 
         Assert.True(await _service.HandleSnsPayloadAsync(Signed(message), default));
         Assert.Equal(["b@example.com"], _suppressions.Emails);
+        Assert.Equal("Bounce", _suppressions.Reasons["b@example.com"]);
+    }
+
+    [Fact]
+    public async Task Delayed_mailbox_full_bounce_is_stored_as_mailbox_full()
+    {
+        var message = Notification();
+        message["Message"] =
+            """{"notificationType":"Bounce","bounce":{"bounceType":"Transient","bounceSubType":"MailboxFull","bouncedRecipients":[{"emailAddress":"full@example.com","status":"4.2.2","diagnosticCode":"smtp; 452 4.2.2 mailbox full"}]},"mail":{"messageId":"m-full"}}""";
+
+        Assert.True(await _service.HandleSnsPayloadAsync(Signed(message), default));
+        Assert.Equal(["full@example.com"], _suppressions.Emails);
+        Assert.Equal("mailbox-full", _suppressions.Reasons["full@example.com"]);
+    }
+
+    [Fact]
+    public async Task Delayed_mailbox_full_feedback_is_stored_and_later_query_returns_mailbox_full()
+    {
+        var message = Notification();
+        message["Message"] =
+            """{"notificationType":"Bounce","bounce":{"bounceType":"Transient","bounceSubType":"MailboxFull","bouncedRecipients":[{"emailAddress":"late@example.com","status":"5.2.2","diagnosticCode":"smtp; 552 5.2.2 mailbox full"}]},"mail":{"messageId":"m-late"}}""";
+
+        Assert.True(await _service.HandleSnsPayloadAsync(Signed(message), default));
+        Assert.Equal("mailbox-full", _suppressions.Reasons["late@example.com"]);
+
+        var reason = await _suppressions.FindReasonAsync("late@example.com");
+
+        Assert.Equal("mailbox-full", reason);
+    }
+
+    [Fact]
+    public async Task Delayed_mailbox_full_diagnostic_is_stored_as_mailbox_full()
+    {
+        var message = Notification();
+        message["Message"] =
+            """{"eventType":"Bounce","bounce":{"bounceType":"Transient","bounceSubType":"General","bouncedRecipients":[{"emailAddress":"quota@example.com","status":"5.2.2","diagnosticCode":"smtp; 552 5.2.2 Over quota"}]},"mail":{"messageId":"m-quota"}}""";
+
+        Assert.True(await _service.HandleSnsPayloadAsync(Signed(message), default));
+        Assert.Equal("mailbox-full", _suppressions.Reasons["quota@example.com"]);
     }
 
     [Fact]
@@ -262,16 +301,18 @@ public class SesFeedbackServiceTests
     private sealed class FakeSuppressions : IEmailSuppressionStore
     {
         public List<string> Emails { get; } = [];
+        public Dictionary<string, string> Reasons { get; } = new(StringComparer.OrdinalIgnoreCase);
 
         public Task<bool> IsSuppressedAsync(string email, CancellationToken ct = default) =>
             Task.FromResult(Emails.Contains(email));
 
         public Task<string?> FindReasonAsync(string email, CancellationToken ct = default) =>
-            Task.FromResult(Emails.Contains(email) ? "Bounce" : null);
+            Task.FromResult(Reasons.TryGetValue(email, out var reason) ? reason : null);
 
         public Task UpsertAsync(string email, string reason, string? sourceMessageId, CancellationToken ct = default)
         {
             Emails.Add(email);
+            Reasons[email] = reason;
             return Task.CompletedTask;
         }
 
