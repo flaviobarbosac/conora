@@ -266,6 +266,9 @@ public class SesFeedbackServiceTests
         public Task<bool> IsSuppressedAsync(string email, CancellationToken ct = default) =>
             Task.FromResult(Emails.Contains(email));
 
+        public Task<string?> FindReasonAsync(string email, CancellationToken ct = default) =>
+            Task.FromResult(Emails.Contains(email) ? "Bounce" : null);
+
         public Task UpsertAsync(string email, string reason, string? sourceMessageId, CancellationToken ct = default)
         {
             Emails.Add(email);

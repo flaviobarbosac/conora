@@ -20,6 +20,18 @@ public sealed class EfEmailSuppressionStore : IEmailSuppressionStore
         return _db.EmailSuppressions.AsNoTracking().AnyAsync(e => e.Email == normalized, ct);
     }
 
+    public async Task<string?> FindReasonAsync(string email, CancellationToken ct = default)
+    {
+        var normalized = EmailSuppression.Normalize(email);
+        if (string.IsNullOrEmpty(normalized))
+            return null;
+
+        return await _db.EmailSuppressions.AsNoTracking()
+            .Where(e => e.Email == normalized)
+            .Select(e => e.Reason)
+            .FirstOrDefaultAsync(ct);
+    }
+
     public async Task UpsertAsync(string email, string reason, string? sourceMessageId, CancellationToken ct = default)
     {
         var entity = EmailSuppression.Create(email, reason, sourceMessageId);

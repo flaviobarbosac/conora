@@ -42,7 +42,11 @@ public sealed class DomainExceptionHandler : IExceptionHandler
         };
 
         if (exception is ValidationException validationException)
+        {
             problemDetails.Extensions["errors"] = validationException.Errors;
+            if (!string.IsNullOrWhiteSpace(validationException.Code))
+                problemDetails.Extensions["code"] = validationException.Code;
+        }
 
         httpContext.Response.StatusCode = statusCode.Value;
         await httpContext.Response.WriteAsJsonAsync(problemDetails, cancellationToken);

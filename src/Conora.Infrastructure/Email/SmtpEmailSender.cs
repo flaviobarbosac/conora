@@ -26,9 +26,12 @@ public sealed class SmtpEmailSender : IEmailSender
 
     public async Task SendAsync(string to, string subject, EmailContent content, CancellationToken ct = default)
     {
-        if (await _suppressions.IsSuppressedAsync(to, ct))
+        var suppressionReason = await _suppressions.FindReasonAsync(to, ct);
+        if (suppressionReason is not null)
         {
-            _logger.LogWarning("E-mail bloqueado (supressão/opt-out). To={To} Subject={Subject}", to, subject);
+            _logger.LogWarning("E-mail bloqueado ({Reason}). To={To} Subject={Subject}", suppressionReason, to, subject);
+            if (string.Equals(suppressionReason, "Bounce", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException($"E-mail bloqueado por bounce SES: {to}");
             throw new InvalidOperationException($"E-mail bloqueado por supressão/opt-out: {to}");
         }
 

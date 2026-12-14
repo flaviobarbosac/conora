@@ -779,11 +779,49 @@ public sealed class AuthService
             var verify = ConoraEmailCatalog.Verify(link);
             await _email.SendAsync(email, verify.Subject, verify.Content, ct);
         }
+        catch (Exception ex) when (IsMailboxDeliveryFailure(ex))
+        {
+            _logger.LogWarning(ex, "Pre-registration email bounced for {Email}.", email);
+            throw new ValidationException("email", MailboxFullMessage, MailboxFullCode);
+        }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Pre-registration email failed for {Email}.", email);
             throw new ValidationException("email", "Não foi possível enviar o e-mail de validação. Tente de novo.");
         }
+    }
+
+    private const string MailboxFullCode = "mailbox-full";
+
+    private const string MailboxFullMessage =
+        "Não foi possível enviar o e-mail porque a caixa postal está cheia ou com problema.";
+
+    private static bool IsMailboxDeliveryFailure(Exception ex)
+    {
+        for (var current = ex; current is not null; current = current.InnerException)
+        {
+            if (current is System.Net.Mail.SmtpException smtp && smtp.StatusCode is
+                System.Net.Mail.SmtpStatusCode.MailboxBusy or
+                System.Net.Mail.SmtpStatusCode.MailboxUnavailable or
+                System.Net.Mail.SmtpStatusCode.InsufficientStorage)
+                return true;
+
+            var text = current.Message;
+            if (text.Contains("mailbox full", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("over quota", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("quota exceeded", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("5.2.2", StringComparison.Ordinal)
+                || text.Contains("4.2.2", StringComparison.Ordinal)
+                || text.Contains("inbox full", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("mailbox unavailable", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("user unknown", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("does not exist", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("suppression list", StringComparison.OrdinalIgnoreCase)
+                || text.Contains("bounce", StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
     }
 
     private async Task ApplyTrainingFlagAsync(User user, CancellationToken ct)
