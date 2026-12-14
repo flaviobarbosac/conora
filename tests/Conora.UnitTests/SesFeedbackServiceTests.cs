@@ -83,6 +83,21 @@ public class SesFeedbackServiceTests
     }
 
     [Fact]
+    public async Task Delayed_mailbox_full_feedback_is_stored_and_later_query_returns_mailbox_full()
+    {
+        var message = Notification();
+        message["Message"] =
+            """{"notificationType":"Bounce","bounce":{"bounceType":"Transient","bounceSubType":"MailboxFull","bouncedRecipients":[{"emailAddress":"late@example.com","status":"5.2.2","diagnosticCode":"smtp; 552 5.2.2 mailbox full"}]},"mail":{"messageId":"m-late"}}""";
+
+        Assert.True(await _service.HandleSnsPayloadAsync(Signed(message), default));
+        Assert.Equal("mailbox-full", _suppressions.Reasons["late@example.com"]);
+
+        var reason = await _suppressions.FindReasonAsync("late@example.com");
+
+        Assert.Equal("mailbox-full", reason);
+    }
+
+    [Fact]
     public async Task Delayed_mailbox_full_diagnostic_is_stored_as_mailbox_full()
     {
         var message = Notification();
