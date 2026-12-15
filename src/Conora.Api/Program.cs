@@ -173,6 +173,7 @@ app.MapAuthEndpoints();
 app.MapUserEndpoints();
 app.MapAuditEndpoints();
 app.MapConsoleEndpoints();
+app.MapLiveEndpoints();
 app.MapLgpdEndpoints();
 app.MapCategoryEndpoints();
 app.MapDiagnosisEndpoints();
