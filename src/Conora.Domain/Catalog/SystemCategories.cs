@@ -21,7 +21,7 @@ public static class SystemCategories
     public const string Inss = "DISC_INSS";
     public const string Ir = "DISC_IR";
     public const string AssetsInUse = "Bens de uso";
-    public const string AssetsNotInUse = "Bens de não uso";
+    public static readonly string AssetsNotInUse = CategoryNames.Plain("Bens de não uso");
 
     /// <summary>Retired system codes whose postings move to the official account.</summary>
     public static readonly IReadOnlyDictionary<string, string> Replacements = new Dictionary<string, string>
@@ -58,13 +58,13 @@ public static class SystemCategories
         var order = 0;
 
         void Root(string code, string name, CategorySection section)
-            => list.Add(new(code, name, CategoryLevel.Root, section, null, order++));
+            => list.Add(new(code, CategoryNames.Plain(name), CategoryLevel.Root, section, null, order++));
 
         void Group(string code, string name, CategorySection section, string parent)
-            => list.Add(new(code, name, CategoryLevel.Group, section, parent, order++));
+            => list.Add(new(code, CategoryNames.Plain(name), CategoryLevel.Group, section, parent, order++));
 
         void Leaf(string code, string name, CategorySection section, string parent)
-            => list.Add(new(code, name, CategoryLevel.Analytical, section, parent, order++));
+            => list.Add(new(code, CategoryNames.Plain(name), CategoryLevel.Analytical, section, parent, order++));
 
         Root("BUDGET", "Orçamento", CategorySection.Budget);
         Root("PATRIMONY", "Patrimônio", CategorySection.Patrimony);
@@ -365,7 +365,7 @@ public static class SystemCategories
         return list;
     }
 
-    public static string SectionLabel(CategorySection section) => section switch
+    public static string SectionLabel(CategorySection section) => CategoryNames.Plain(section switch
     {
         CategorySection.Budget => "Orçamento",
         CategorySection.Expense => "Despesa",
@@ -379,7 +379,7 @@ public static class SystemCategories
         CategorySection.Asset => "Ativo",
         CategorySection.Liability => "Passivo",
         _ => section.ToString()
-    };
+    });
 
     public static string SectionHint(CategorySection section) => section switch
     {

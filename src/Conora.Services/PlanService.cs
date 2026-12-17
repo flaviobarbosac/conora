@@ -182,7 +182,7 @@ public sealed class PlanService
             return;
         if (!FreeTierLimits.AllowsCategoryCode(categoryCode))
             throw new PlanReadOnlyException(
-                "No Conora grátis você lança só em Salário bruto, Aluguel, Energia elétrica, Água e esgoto e Escola. Assine para liberar as outras categorias.");
+                "No Conora grátis você lança só em Salario bruto, Aluguel, Energia eletrica, Agua e esgoto e Escola. Assine para liberar as outras categorias.");
     }
 
     /// <summary>

@@ -50,7 +50,7 @@ public class Category : ModelBase, ITenantOwned
 
     public static Category CreateSystem(SystemCategoryDefinition definition, Guid? parentId) => new()
     {
-        Name = definition.Name,
+        Name = CategoryNames.Plain(definition.Name),
         Code = definition.Code,
         ParentId = parentId,
         Level = definition.Level,
@@ -130,7 +130,7 @@ public class Category : ModelBase, ITenantOwned
         if (!IsSystem || Code != definition.Code)
             return;
 
-        Name = definition.Name;
+        Name = CategoryNames.Plain(definition.Name);
         ParentId = parentId;
         Level = definition.Level;
         Section = definition.Section;
@@ -151,9 +151,10 @@ public class Category : ModelBase, ITenantOwned
 
     private static string RequireName(string name)
     {
-        if (string.IsNullOrWhiteSpace(name))
+        var plain = CategoryNames.Plain(name);
+        if (string.IsNullOrWhiteSpace(plain))
             throw new ValidationException("name", "Nome é obrigatório.");
 
-        return name.Trim();
+        return plain;
     }
 }
