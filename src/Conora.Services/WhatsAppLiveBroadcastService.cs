@@ -123,7 +123,7 @@ public sealed class WhatsAppLiveBroadcastService
                 string? detail = null;
                 foreach (var template in templates)
                 {
-                    var result = await SendAsync(
+                    var result = await SendToAccountPhoneAsync(
                         new LiveBroadcastRequest(
                             template,
                             ids,
@@ -152,7 +152,13 @@ public sealed class WhatsAppLiveBroadcastService
         return processed;
     }
 
-    public async Task<LiveBroadcastResult> SendAsync(LiveBroadcastRequest request, CancellationToken ct)
+    public Task<LiveBroadcastResult> SendToAccountPhoneAsync(LiveBroadcastRequest request, CancellationToken ct)
+        => SendAsync(request, ct, useAccountPhone: true);
+
+    public async Task<LiveBroadcastResult> SendAsync(
+        LiveBroadcastRequest request,
+        CancellationToken ct,
+        bool useAccountPhone = false)
     {
         if (!_whatsApp.IsConfigured)
             throw new ValidationException("whatsapp", "WhatsApp não configurado.");
@@ -165,49 +171,92 @@ public sealed class WhatsAppLiveBroadcastService
         var eventName = Clean(request.EventName);
         var whenDate = Clean(request.Date);
         var whenTime = Clean(request.Time);
-        var liveUrl = NormalizeLiveUrl(request.UrlSuffix);
+        var welcome = template == "boasvindas";
+        var liveUrl = welcome ? "" : NormalizeLiveUrl(request.UrlSuffix);
         RequireFields(template, eventName, whenDate, whenTime);
 
         var users = await _db.Users.IgnoreQueryFilters().AsNoTracking()
             .Where(user => user.DeletedAt == null && ids.Contains(user.Id))
-            .Select(user => new { user.Id, user.Name, user.WhatsAppNoticesEnabled })
+            .Select(user => new { user.Id, user.Name, user.WhatsAppNoticesEnabled, user.Phone })
             .ToListAsync(ct);
-        var links = await _db.WhatsAppLinks.IgnoreQueryFilters().AsNoTracking()
-            .Where(link => link.DeletedAt == null && ids.Contains(link.UsuarioId) && link.PhoneE164 != "")
-            .Select(link => new { link.UsuarioId, link.PhoneE164 })
-            .ToListAsync(ct);
-        var phoneByUser = links
-            .GroupBy(link => link.UsuarioId)
-            .ToDictionary(group => group.Key, group => group.First().PhoneE164);
+        var phoneByUser = useAccountPhone
+            ? users
+                .Select(user => new { user.Id, Phone = OutboundPhone(user.Phone) })
+                .Where(user => user.Phone is not null)
+                .ToDictionary(user => user.Id, user => user.Phone!)
+            : (await _db.WhatsAppLinks.IgnoreQueryFilters().AsNoTracking()
+                .Where(link => link.DeletedAt == null && ids.Contains(link.UsuarioId) && link.PhoneE164 != "")
+                .Select(link => new { link.UsuarioId, link.PhoneE164 })
+                .ToListAsync(ct))
+                .GroupBy(link => link.UsuarioId)
+                .ToDictionary(group => group.Key, group => group.First().PhoneE164);
+        var missingPhone = useAccountPhone
+            ? "A pessoa não tem telefone cadastrado."
+            : "A pessoa não tem WhatsApp vinculado.";
 
         var sent = 0;
         var skipped = 0;
         var failed = 0;
         string? detail = null;
+        var messageIds = new List<string>();
         foreach (var user in users)
         {
-            if (!user.WhatsAppNoticesEnabled || !phoneByUser.TryGetValue(user.Id, out var phone))
+            if (!user.WhatsAppNoticesEnabled)
             {
                 skipped++;
+                detail ??= "A pessoa não autorizou avisos no WhatsApp.";
+                continue;
+            }
+
+            if (!phoneByUser.TryGetValue(user.Id, out var phone))
+            {
+                skipped++;
+                detail ??= useAccountPhone && !string.IsNullOrWhiteSpace(user.Phone)
+                    ? "Telefone cadastrado inválido. Não foi possível montar o número com o código 55."
+                    : missingPhone;
                 continue;
             }
 
             var body = Body(template, FirstName(user.Name), eventName, whenDate, whenTime);
-            var result = await _whatsApp.SendTemplateAsync(phone, TemplateName(template), body, liveUrl, ct);
+            var button = welcome ? null : ButtonSuffix(liveUrl);
+            var result = await _whatsApp.SendTemplateAsync(phone, TemplateName(template), body, button, ct);
             if (result.Sent)
+            {
                 sent++;
+                if (!string.IsNullOrWhiteSpace(result.MessageId))
+                    messageIds.Add(result.MessageId);
+            }
             else
             {
                 failed++;
-                detail ??= result.Error;
+                detail ??= result.Error ?? "O WhatsApp não aceitou a mensagem.";
             }
         }
 
         var missing = ids.Count - users.Count;
         if (missing > 0)
+        {
             skipped += missing;
+            detail ??= "Pessoa não encontrada.";
+        }
 
-        return new LiveBroadcastResult(ids.Count, sent, skipped, failed, sent == 0 && failed > 0 ? detail : null);
+        var outcome = DescribeOutcome(sent, detail, messageIds);
+        return new LiveBroadcastResult(ids.Count, sent, skipped, failed, outcome);
+    }
+
+    private static string? OutboundPhone(string? raw) => WhatsAppLink.ToCloudDigits(raw);
+
+    private static string DescribeOutcome(int sent, string? detail, IReadOnlyList<string> messageIds)
+    {
+        if (sent > 0)
+        {
+            var idText = messageIds.Count > 0
+                ? "Identificador: " + string.Join(", ", messageIds)
+                : "A Meta aceitou o envio, sem identificador.";
+            return string.IsNullOrWhiteSpace(detail) ? idText : $"{idText}. {detail}";
+        }
+
+        return string.IsNullOrWhiteSpace(detail) ? "A mensagem não saiu." : detail;
     }
 
     private static IReadOnlyList<string> NormalizeTemplates(IReadOnlyList<string>? templates)
@@ -296,8 +345,10 @@ public sealed class WhatsAppLiveBroadcastService
 
     private static void RequireFields(string template, string eventName, string whenDate, string whenTime)
     {
-        if (template is not ("convite" or "confirmacao" or "lembrete" or "agora"))
+        if (template is not ("convite" or "confirmacao" or "lembrete" or "agora" or "boasvindas"))
             throw new ValidationException("template", "Modelo inválido.");
+        if (template == "boasvindas")
+            return;
         if (eventName.Length == 0)
             throw new ValidationException("eventName", "Informe o nome da live.");
         if (template is "convite" or "confirmacao" && whenDate.Length == 0)
@@ -306,11 +357,33 @@ public sealed class WhatsAppLiveBroadcastService
             throw new ValidationException("time", "Informe o horário.");
     }
 
+    /// <summary>
+    /// Approved template button is https://conora.com.br/{{1}}. Meta receives only the path.
+    /// </summary>
+    private static string ButtonSuffix(string liveUrl)
+    {
+        if (!Uri.TryCreate(liveUrl, UriKind.Absolute, out var uri)
+            || (uri.Host != "conora.com.br" && uri.Host != "www.conora.com.br"))
+        {
+            throw new ValidationException(
+                "urlSuffix",
+                "O modelo aprovado só abre um link em https://conora.com.br/. Cole o link completo dessa página.");
+        }
+
+        var suffix = uri.AbsolutePath.TrimStart('/');
+        if (uri.Query.Length > 1)
+            suffix += uri.Query;
+        if (suffix.Length == 0)
+            throw new ValidationException("urlSuffix", "Informe o caminho depois de https://conora.com.br/.");
+        return suffix;
+    }
+
     private static string TemplateName(string template) => template switch
     {
         "confirmacao" => "conora_live_confirmacao",
         "lembrete" => "conora_live_lembrete",
         "agora" => "conora_live_agora",
+        "boasvindas" => "conora_boas_vindas",
         _ => "conora_live"
     };
 
@@ -319,6 +392,7 @@ public sealed class WhatsAppLiveBroadcastService
         {
             "lembrete" => [name, eventName, whenTime],
             "agora" => [name, eventName],
+            "boasvindas" => [name],
             _ => [name, eventName, whenDate, whenTime]
         };
 

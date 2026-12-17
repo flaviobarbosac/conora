@@ -21,6 +21,22 @@ public class WhatsAppInboundTests
     }
 
     [Fact]
+    public void Extract_deliveries_reads_a_failed_status()
+    {
+        const string body = """
+            {"entry":[{"changes":[{"value":{"statuses":[{"id":"wamid.FALHA","status":"failed","recipient_id":"5527992969013","errors":[{"code":131049,"title":"This message was not delivered"}]}]}}]}]}
+            """;
+
+        var deliveries = WhatsAppInbound.ExtractDeliveries(body);
+        var delivery = Assert.Single(deliveries);
+        Assert.Equal("wamid.FALHA", delivery.MessageId);
+        Assert.Equal("failed", delivery.Status);
+        Assert.Equal("5527992969013", delivery.Recipient);
+        Assert.Equal(131049, delivery.ErrorCode);
+        Assert.Equal("This message was not delivered", delivery.ErrorTitle);
+    }
+
+    [Fact]
     public void Extract_detects_audio_media_from_cloud_api_payload()
     {
         const string body = """

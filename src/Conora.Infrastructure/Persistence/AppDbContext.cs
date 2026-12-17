@@ -63,6 +63,9 @@ public class AppDbContext : DbContext
     public DbSet<WhatsAppDraft> WhatsAppDrafts => Set<WhatsAppDraft>();
     public DbSet<WhatsAppLiveBroadcastJob> WhatsAppLiveBroadcastJobs => Set<WhatsAppLiveBroadcastJob>();
     public DbSet<WhatsAppInboundWindow> WhatsAppInboundWindows => Set<WhatsAppInboundWindow>();
+    public DbSet<LiveSession> LiveSessions => Set<LiveSession>();
+    public DbSet<LiveLead> LiveLeads => Set<LiveLead>();
+    public DbSet<LiveAuditMessage> LiveAuditMessages => Set<LiveAuditMessage>();
     public DbSet<DevicePushToken> DevicePushTokens => Set<DevicePushToken>();
     public DbSet<EngagementDispatch> EngagementDispatches => Set<EngagementDispatch>();
     public DbSet<DayZeroMark> DayZeroMarks => Set<DayZeroMark>();

@@ -50,6 +50,8 @@ builder.Services.AddScoped<ICorrelationContext, HttpCorrelationContext>();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddRepositories();
 builder.Services.AddServices(builder.Configuration);
+if (builder.Environment.IsDevelopment())
+    builder.Services.AddHostedService<WhatsAppLiveBroadcastWorker>();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer();
@@ -121,7 +123,7 @@ builder.Services.AddOpenTelemetry()
 
         if (!string.IsNullOrWhiteSpace(otlpEndpoint))
             tracing.AddOtlpExporter(o => o.Endpoint = new Uri(otlpEndpoint));
-        else
+        else if (!builder.Environment.IsDevelopment())
             tracing.AddConsoleExporter();
     })
     .WithMetrics(metrics =>
@@ -134,7 +136,7 @@ builder.Services.AddOpenTelemetry()
 
         if (!string.IsNullOrWhiteSpace(otlpEndpoint))
             metrics.AddOtlpExporter(o => o.Endpoint = new Uri(otlpEndpoint));
-        else
+        else if (!builder.Environment.IsDevelopment())
             metrics.AddConsoleExporter();
     });
 
@@ -171,6 +173,7 @@ app.MapAuthEndpoints();
 app.MapUserEndpoints();
 app.MapAuditEndpoints();
 app.MapConsoleEndpoints();
+app.MapLiveEndpoints();
 app.MapLgpdEndpoints();
 app.MapCategoryEndpoints();
 app.MapDiagnosisEndpoints();

@@ -1,7 +1,6 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using Conora.Domain.Ports;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -35,9 +34,9 @@ public sealed class CloudApiWhatsAppMessenger : IWhatsAppMessenger
             return new WhatsAppSendResult(false, "WhatsApp não configurado.");
         }
 
-        var to = Regex.Replace(phoneE164, @"\D", "");
-        if (string.IsNullOrWhiteSpace(to))
-            return new WhatsAppSendResult(false, "Telefone inválido.");
+        var to = Conora.Domain.Entities.WhatsAppLink.ToCloudDigits(phoneE164);
+        if (to is null)
+            return new WhatsAppSendResult(false, "Telefone inválido. Não foi possível montar o número com o código 55.");
 
         using var request = new HttpRequestMessage(HttpMethod.Post, $"{_phoneNumberId}/messages");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
@@ -50,12 +49,13 @@ public sealed class CloudApiWhatsAppMessenger : IWhatsAppMessenger
         });
 
         using var response = await _http.SendAsync(request, ct);
-        if (response.IsSuccessStatusCode)
-            return new WhatsAppSendResult(true, null);
-
         var body = await response.Content.ReadAsStringAsync(ct);
+        var messageId = ReadMessageId(body);
+        if (response.IsSuccessStatusCode && !string.IsNullOrWhiteSpace(messageId))
+            return new WhatsAppSendResult(true, null, messageId);
+
+        var detail = ReadFailure(body, (int)response.StatusCode);
         _logger.LogWarning("WhatsApp send failed for {Phone}: {Status} {Body}", phoneE164, (int)response.StatusCode, body);
-        var detail = body.Length <= 280 ? body : body[..280];
         return new WhatsAppSendResult(false, detail);
     }
 
@@ -69,9 +69,9 @@ public sealed class CloudApiWhatsAppMessenger : IWhatsAppMessenger
         if (!IsConfigured)
             return new WhatsAppSendResult(false, "WhatsApp não configurado.");
 
-        var to = Regex.Replace(phoneE164, @"\D", "");
-        if (string.IsNullOrWhiteSpace(to))
-            return new WhatsAppSendResult(false, "Telefone inválido.");
+        var to = Conora.Domain.Entities.WhatsAppLink.ToCloudDigits(phoneE164);
+        if (to is null)
+            return new WhatsAppSendResult(false, "Telefone inválido. Não foi possível montar o número com o código 55.");
 
         var components = new List<object>
         {
@@ -109,19 +109,48 @@ public sealed class CloudApiWhatsAppMessenger : IWhatsAppMessenger
 
         using var response = await _http.SendAsync(request, ct);
         var body = await response.Content.ReadAsStringAsync(ct);
-        if (response.IsSuccessStatusCode)
+        var messageId = ReadMessageId(body);
+        if (response.IsSuccessStatusCode && !string.IsNullOrWhiteSpace(messageId))
         {
             _logger.LogInformation(
-                "WhatsApp template {Template} sent for {Phone}. MessageId {MessageId}",
+                "WhatsApp template {Template} accepted for {Phone} from {PhoneNumberId}. Status {Status}. Parameters {Parameters}. MessageId {MessageId}. Body {Body}",
                 templateName,
-                phoneE164,
-                ReadMessageId(body));
-            return new WhatsAppSendResult(true, null);
+                to,
+                _phoneNumberId,
+                (int)response.StatusCode,
+                string.Join(" | ", bodyParameters),
+                messageId,
+                body);
+            return new WhatsAppSendResult(true, null, messageId);
         }
 
+        var detail = ReadFailure(body, (int)response.StatusCode);
         _logger.LogWarning("WhatsApp template {Template} failed for {Phone}: {Status} {Body}", templateName, phoneE164, (int)response.StatusCode, body);
-        var detail = body.Length <= 280 ? body : body[..280];
         return new WhatsAppSendResult(false, detail);
+    }
+
+    private static string ReadFailure(string body, int status)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.TryGetProperty("error", out var error))
+            {
+                var user = error.TryGetProperty("error_user_msg", out var userEl) ? userEl.GetString() : null;
+                var message = error.TryGetProperty("message", out var messageEl) ? messageEl.GetString() : null;
+                var text = string.IsNullOrWhiteSpace(user) ? message : user;
+                if (!string.IsNullOrWhiteSpace(text))
+                    return text.Length <= 280 ? text : text[..280];
+            }
+        }
+        catch (JsonException)
+        {
+            // Fall through to the raw body.
+        }
+
+        if (string.IsNullOrWhiteSpace(body))
+            return $"O WhatsApp recusou o envio ({status}).";
+        return body.Length <= 280 ? body : body[..280];
     }
 
     private static string? ReadMessageId(string body)
