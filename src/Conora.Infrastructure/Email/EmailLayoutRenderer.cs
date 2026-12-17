@@ -214,5 +214,9 @@ public sealed class EmailLayoutRenderer
         return sb.ToString();
     }
 
-    private static string E(string? value) => WebUtility.HtmlEncode(value ?? string.Empty);
+    private static string E(string? value)
+    {
+        var encoded = WebUtility.HtmlEncode(value ?? string.Empty);
+        return encoded.Replace("\r\n", "<br>").Replace("\n", "<br>").Replace("\r", "<br>");
+    }
 }
