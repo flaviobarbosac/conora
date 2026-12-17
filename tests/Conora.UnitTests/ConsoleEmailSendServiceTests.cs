@@ -1,3 +1,4 @@
+using Conora.Infrastructure.Email;
 using Conora.Services;
 using Xunit;
 
@@ -30,5 +31,17 @@ public class ConsoleEmailSendServiceTests
         Assert.Equal(2, email.Content.Paragraphs.Count);
         Assert.Equal("Olá Maria,", email.Content.Paragraphs[0]);
         Assert.Equal("Seu orçamento está pronto.", email.Content.Paragraphs[1]);
+    }
+
+    [Fact]
+    public void Custom_email_keeps_line_breaks_in_html()
+    {
+        var message = "Primeira linha.\n\nSegunda linha.";
+        var email = ConsoleEmailSendService.BuildCustom("Maria", "Assunto", message);
+        var html = new EmailLayoutRenderer("https://conora.com.br/app/brand", "Conora", "https://conora.com.br/app/ajuda")
+            .RenderHtml(email.Content);
+
+        Assert.Equal(message, email.Content.Paragraphs[1]);
+        Assert.Contains("Primeira linha.<br><br>Segunda linha.", html);
     }
 }
