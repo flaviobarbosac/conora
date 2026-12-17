@@ -44,6 +44,11 @@ public sealed class DomainExceptionHandler : IExceptionHandler
         if (exception is ValidationException validationException)
         {
             problemDetails.Extensions["errors"] = validationException.Errors;
+            var friendly = validationException.Errors
+                .SelectMany(pair => pair.Value)
+                .FirstOrDefault(message => !string.IsNullOrWhiteSpace(message));
+            if (!string.IsNullOrWhiteSpace(friendly))
+                problemDetails.Detail = friendly;
             if (!string.IsNullOrWhiteSpace(validationException.Code))
                 problemDetails.Extensions["code"] = validationException.Code;
         }

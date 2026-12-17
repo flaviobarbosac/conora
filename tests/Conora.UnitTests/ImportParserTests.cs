@@ -143,8 +143,9 @@ public class ImportParserTests
         var text = "Período: 01/09/2026 a 30/09/2026Saldo totalR$ 1.596,06Sem movimentação no formato antigo";
         var ex = Assert.Throws<ValidationException>(() => ImportParser.ParsePdfText(text));
         var detail = string.Join(' ', ex.Errors.SelectMany(e => e.Value));
-        Assert.Contains("Não foi possível identificar", detail);
-        Assert.Contains("Feedback", detail);
+        Assert.Equal(
+            "Não foi possível identificar os dados para esse modelo de extrato. É necessário entrar em contato com o suporte.",
+            detail);
     }
 
     [Fact]
@@ -171,5 +172,82 @@ public class ImportParserTests
         Assert.All(parsed.Rows, r => Assert.Equal(9, r.Date.Month));
         Assert.Equal(-13000m, parsed.Rows[0].Amount);
         Assert.Equal("077", parsed.Account?.BankCode);
+    }
+
+    [Fact]
+    public void ParsePdfText_reads_sicoob_compact_lines_and_keeps_inter_format()
+    {
+        var text = """
+            SICOOB SISTEMA
+            COOP.: 3007-4 / SICOOB CONEXAO
+            CONTA: 233.202-7 / LEANDRO RUIZ
+            PERÍODO: 01/12/2026 - 17/12/2026
+            30/11SALDO ANTERIOR154,23C
+            30/11SALDO BLOQ.ANTERIOR0,00*
+            01/12CRÉD.TRANSF.POUPANÇ280,00C3007 - 613662288LEANDRO RUIZDOC.: 95923763
+            01/12PIX EMIT.OUTRA IF280,00DPix enviadoValeria Cerboncini***.865.258-**DOC.: Pix
+            01/12SALDO DO DIA134,23C
+            07/12TRANSF.RECEB-PIX SI20.000,00C
+            """;
+
+        var parsed = ImportParser.ParsePdfText(text, "sicoob.pdf");
+
+        Assert.Equal(new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc), parsed.PeriodStart);
+        Assert.Equal(new DateTime(2026, 12, 17, 0, 0, 0, DateTimeKind.Utc), parsed.PeriodEnd);
+        Assert.Equal(3, parsed.Rows.Count);
+        Assert.Equal(280m, parsed.Rows[0].Amount);
+        Assert.Equal(new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc), parsed.Rows[0].Date);
+        Assert.Contains("POUPANÇ", parsed.Rows[0].Description);
+        Assert.Equal(-280m, parsed.Rows[1].Amount);
+        Assert.Contains("Valeria", parsed.Rows[1].Description);
+        Assert.Equal(20000m, parsed.Rows[2].Amount);
+        Assert.DoesNotContain(parsed.Rows, r => r.Description.Contains("SALDO", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("756", parsed.Account?.BankCode);
+        Assert.Equal("233202", parsed.Account?.AccountNumber);
+        Assert.Equal("7", parsed.Account?.CheckDigit);
+    }
+
+    [Fact]
+    public void ParsePdfText_sicoob_compact_uses_period_year_across_new_year()
+    {
+        var text = """
+            SICOOB
+            PERÍODO: 28/12/2025 - 05/01/2026
+            29/12PIX ENVIADO10,00D
+            02/01PIX RECEBIDO20,00C
+            """;
+
+        var parsed = ImportParser.ParsePdfText(text);
+
+        Assert.Equal(2, parsed.Rows.Count);
+        Assert.Equal(new DateTime(2025, 12, 29, 0, 0, 0, DateTimeKind.Utc), parsed.Rows[0].Date);
+        Assert.Equal(-10m, parsed.Rows[0].Amount);
+        Assert.Equal(new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc), parsed.Rows[1].Date);
+        Assert.Equal(20m, parsed.Rows[1].Amount);
+    }
+
+    [Fact]
+    public void ParsePdf_sicoob_debug()
+    {
+        var path = @"C:\Users\flavi\Downloads\sicoob_2026_12_17_08_42_45.pdf";
+        if (!File.Exists(path))
+            return;
+
+        var parsed = ImportParser.ParsePdf(File.ReadAllBytes(path), "sicoob_2026_12_17_08_42_45.pdf");
+
+        Assert.Equal(new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc), parsed.PeriodStart);
+        Assert.Equal(new DateTime(2026, 12, 17, 0, 0, 0, DateTimeKind.Utc), parsed.PeriodEnd);
+        Assert.Equal(39, parsed.Rows.Count);
+        Assert.Equal(280m, parsed.Rows[0].Amount);
+        Assert.Equal(new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc), parsed.Rows[0].Date);
+        Assert.Contains(parsed.Rows, r => r.Date == new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc) && r.Amount == -280m);
+        Assert.Contains(parsed.Rows, r => r.Amount == 20000m);
+        Assert.DoesNotContain(parsed.Rows, r => r.Description.Contains("SALDO", StringComparison.OrdinalIgnoreCase));
+        Assert.All(parsed.Rows, r => Assert.Equal(2026, r.Date.Year));
+        Assert.All(parsed.Rows, r => Assert.Equal(12, r.Date.Month));
+        Assert.All(parsed.Rows, r => Assert.NotEqual(0m, r.Amount));
+        Assert.Equal("756", parsed.Account?.BankCode);
+        Assert.Equal("233202", parsed.Account?.AccountNumber);
+        Assert.Equal("7", parsed.Account?.CheckDigit);
     }
 }

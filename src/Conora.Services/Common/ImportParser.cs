@@ -7,14 +7,18 @@ using UglyToad.PdfPig;
 
 namespace Conora.Services.Common;
 
+// Conta do extrato, uma vez no arquivo: banco, agência, número e dígito. Não vai em cada lançamento.
 internal sealed record ParsedImportAccount(
     string? BankCode,
     string? Agency,
     string? AccountNumber,
     string? CheckDigit);
 
+// Cada lançamento: RawJson (linha original), Date, Amount e Description.
+// Amount positivo é crédito; negativo é débito. Não há campo separado de tipo.
 internal sealed record ParsedImportRow(string RawJson, DateTime Date, decimal Amount, string Description);
 
+// Saída do arquivo: a lista de lançamentos, a conta (quando houver) e o período (início e fim), uma vez só.
 internal sealed record ParsedImportFile(
     IReadOnlyList<ParsedImportRow> Rows,
     ParsedImportAccount? Account,
@@ -26,6 +30,9 @@ internal static partial class ImportParser
 {
     private const string SupportHint =
         "Entre em contato com o Suporte Técnico — o caminho mais rápido é pelo Feedback no menu do Conora.";
+
+    private const string UnsupportedModelMessage =
+        "Não foi possível identificar os dados para esse modelo de extrato. É necessário entrar em contato com o suporte.";
 
     private static readonly string[] DateFormats =
         ["dd/MM/yyyy", "d/M/yyyy", "dd/MM/yy", "d/M/yy", "yyyy-MM-dd", "dd-MM-yyyy", "yyyyMMdd", "dd.MM.yyyy"];
@@ -136,7 +143,7 @@ internal static partial class ImportParser
     internal static ParsedImportFile ParsePdfText(string text, string? fileName = null)
     {
         var account = ExtractTextAccount(text);
-        var rows = ParseStatementLines(text);
+        var rows = ParseStatementLines(text, fileName);
         return Finalize(rows, account, text, fileName);
     }
 
@@ -151,7 +158,7 @@ internal static partial class ImportParser
             throw SupportRequired("o período do extrato (data inicial e final)");
 
         if (rows.Count == 0)
-            throw SupportRequired("os lançamentos com data, crédito/débito e valor");
+            throw new ValidationException("content", UnsupportedModelMessage);
 
         foreach (var row in rows)
         {
@@ -319,7 +326,10 @@ internal static partial class ImportParser
                    ?? MatchGroup(text, @"\b(\d{3})\s*-\s*[A-Za-zÀ-ÿ]", 1)
                    ?? ResolveBankName(text);
         var agency = MatchGroup(text, @"ag[eê]ncia\s*[:.]?\s*(\d{1,6})", 1);
-        var accountMatch = Regex.Match(text, @"conta\s*(?:corrente)?\s*[:.]?\s*(\d{3,12})(?:[-\/\s]?(\d|[A-Z]))?", RegexOptions.IgnoreCase);
+        var accountMatch = Regex.Match(
+            text,
+            @"conta\s*(?:corrente)?\s*[:.]?\s*(\d{1,3}(?:\.\d{3})+|\d{3,12})(?:[-\/\s]?(\d|[A-Z]))?",
+            RegexOptions.IgnoreCase);
         if (bank is null && agency is null && !accountMatch.Success)
             return null;
 
@@ -346,10 +356,12 @@ internal static partial class ImportParser
             return "237";
         if (Regex.IsMatch(text, @"caixa\s+econ[oô]mica", RegexOptions.IgnoreCase))
             return "104";
+        if (Regex.IsMatch(text, @"sicoob", RegexOptions.IgnoreCase))
+            return "756";
         return null;
     }
 
-    private static List<ParsedImportRow> ParseStatementLines(string text)
+    private static List<ParsedImportRow> ParseStatementLines(string text, string? fileName = null)
     {
         var interRows = ParseInterStyleLines(text);
         if (interRows.Count > 0)
@@ -379,7 +391,115 @@ internal static partial class ImportParser
                 Truncate(description, 250)));
         }
 
+        if (rows.Count > 0)
+            return rows;
+
+        return ParseSicoobCompactLines(text, fileName);
+    }
+
+    /// <summary>
+    /// Sicoob SISBR: day/month without a year, columns glued
+    /// (01/12CRÉD.TRANSF.POUPANÇ280,00C). Year comes from the statement period.
+    /// </summary>
+    private static List<ParsedImportRow> ParseSicoobCompactLines(string text, string? fileName)
+    {
+        var period = ExtractPeriod(text, fileName, []);
+        if (period is null)
+            return [];
+
+        var matches = SicoobCompactLineRegex().Matches(text);
+        if (matches.Count == 0)
+            return [];
+
+        var rows = new List<ParsedImportRow>();
+        for (var i = 0; i < matches.Count; i++)
+        {
+            var match = matches[i];
+            var sign = match.Groups["sign"].Value.Trim();
+            if (sign.Equals("*", StringComparison.Ordinal))
+                continue;
+
+            var historic = match.Groups["desc"].Value.Trim();
+            if (historic.Contains("SALDO", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var date = ParseDayMonthInPeriod(match.Groups["date"].Value, period.Value);
+            var amount = ParseAmount(match.Groups["amount"].Value + sign);
+            if (date is null || amount is null || amount == 0)
+                continue;
+
+            var next = i + 1 < matches.Count ? matches[i + 1].Index : text.Length;
+            var trailerStart = match.Index + match.Length;
+            var trailer = trailerStart < next ? text[trailerStart..next] : "";
+            var description = BuildSicoobDescription(historic, trailer);
+            if (string.IsNullOrWhiteSpace(description))
+                continue;
+
+            rows.Add(new ParsedImportRow(
+                System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    date = date.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture),
+                    description,
+                    amount = amount.Value,
+                    sign,
+                }),
+                date.Value,
+                amount.Value,
+                description));
+        }
+
         return rows;
+    }
+
+    private static DateTime? ParseDayMonthInPeriod(string dayMonth, (DateTime Start, DateTime End) period)
+    {
+        var parts = dayMonth.Split('/');
+        if (parts.Length != 2
+            || !int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var day)
+            || !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var month)
+            || month is < 1 or > 12)
+            return null;
+
+        DateTime? TryYear(int year)
+        {
+            try
+            {
+                return DateTime.SpecifyKind(new DateTime(year, month, day), DateTimeKind.Utc);
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                return null;
+            }
+        }
+
+        var inStartYear = TryYear(period.Start.Year);
+        var inEndYear = TryYear(period.End.Year);
+        if (inStartYear is not null && inStartYear >= period.Start && inStartYear <= period.End)
+            return inStartYear;
+        if (inEndYear is not null && inEndYear >= period.Start && inEndYear <= period.End)
+            return inEndYear;
+        if (inStartYear is not null && inStartYear <= period.End)
+            return inStartYear;
+        return inEndYear ?? inStartYear;
+    }
+
+    private static string BuildSicoobDescription(string historic, string trailer)
+    {
+        var detail = trailer;
+        var resumo = detail.IndexOf("RESUMO", StringComparison.OrdinalIgnoreCase);
+        if (resumo >= 0)
+            detail = detail[..resumo];
+
+        detail = SicoobDocRegex().Replace(detail, " ");
+        detail = SicoobMaskedIdRegex().Replace(detail, " ");
+        detail = SicoobLowerUpperRegex().Replace(detail, "$1 $2");
+        detail = SicoobDigitUpperRegex().Replace(detail, "$1 $2");
+        detail = WhitespaceRegex().Replace(detail, " ").Trim(' ', '-', ':', '.');
+
+        var description = string.IsNullOrWhiteSpace(detail)
+            ? historic.Trim()
+            : $"{historic.Trim()} {detail}";
+        return Truncate(WhitespaceRegex().Replace(description, " ").Trim(), 250);
     }
 
     /// <summary>
@@ -666,6 +786,26 @@ internal static partial class ImportParser
         @"(?<d1>\d{2})[-_.](?<m1>\d{2})[-_.](?<y1>\d{4}).{0,12}(?<d2>\d{2})[-_.](?<m2>\d{2})[-_.](?<y2>\d{4})",
         RegexOptions.IgnoreCase)]
     private static partial Regex FileNamePeriodRegex();
+
+    [GeneratedRegex(
+        @"(?<date>\d{2}/\d{2})(?!/|\d)\s*(?<desc>[A-Za-zÀ-ÿ].*?)\s*(?<amount>\d{1,3}(?:\.\d{3})*,\d{2})\s*(?<sign>[CD*])",
+        RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+    private static partial Regex SicoobCompactLineRegex();
+
+    [GeneratedRegex(@"DOC\.:?\s*\S+", RegexOptions.IgnoreCase)]
+    private static partial Regex SicoobDocRegex();
+
+    [GeneratedRegex(@"\*{3}[.\d]+\-?\*+")]
+    private static partial Regex SicoobMaskedIdRegex();
+
+    [GeneratedRegex(@"([a-záàâãéêíóôõúüç])([A-ZÁÀÂÃÉÊÍÓÔÕÚÇ])")]
+    private static partial Regex SicoobLowerUpperRegex();
+
+    [GeneratedRegex(@"(\d)([A-Za-zÀ-ÿ])")]
+    private static partial Regex SicoobDigitUpperRegex();
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex WhitespaceRegex();
 }
 
 internal enum ImportFormatHint
