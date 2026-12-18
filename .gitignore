@@ -50,4 +50,5 @@ secrets/
 __pycache__/
 *.pyc
 temp-query/
+node_modules/
 

@@ -40,7 +40,9 @@ public class FinanceDomainTests
         var tithe = SystemCategories.All.First(c => c.Code == SystemCategories.Tithe);
         Assert.Equal(CategorySection.Social, tithe.Section);
         Assert.Equal("SOC_DONATE", tithe.ParentCode);
-        Assert.Equal("Dízimo", tithe.Name);
+        Assert.Equal("Dizimo", tithe.Name);
+        Assert.Equal("Livros e materiais didaticos", SystemCategories.All.First(c => c.Code == "ESS_BOOKS").Name);
+        Assert.All(SystemCategories.All, c => Assert.Equal(c.Name, CategoryNames.Plain(c.Name)));
     }
 
     [Fact]
@@ -170,6 +172,7 @@ public class FinanceDomainTests
     {
         var income = Category.CreateSystem(SystemCategories.All.First(c => c.Code == "INC"), null);
         var salary = Category.CreateAnalytical("Salário", income.Id, CategorySection.Income, 1);
+        Assert.Equal("Salario", salary.Name);
         var extra = Category.CreateAnalytical("Extra", income.Id, CategorySection.Income, 2);
         var discount = Category.CreateSystem(SystemCategories.All.First(c => c.Code == "DISC"), null);
 
