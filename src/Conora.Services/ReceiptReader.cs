@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Conora.Domain;
 using Conora.Domain.Ports;
+using Conora.Domain.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
@@ -293,7 +294,7 @@ public sealed partial class ReceiptReader
                 cnpj,
                 name,
                 amount,
-                date is DateOnly d ? DateTime.SpecifyKind(d.ToDateTime(TimeOnly.MinValue), DateTimeKind.Utc) : null,
+                date is DateOnly d ? Competence.CalendarDay(d) : null,
                 Text(root, "legibility"),
                 Model: null,
                 Passes: 0,

@@ -79,4 +79,10 @@ public static class Competence
     /// <summary>Normalizes any date to UTC kind keeping the calendar components (Npgsql requires UTC).</summary>
     public static DateTime ToUtc(DateTime date)
         => date.Kind == DateTimeKind.Utc ? date : DateTime.SpecifyKind(date, DateTimeKind.Utc);
+
+    /// <summary>
+    /// A calendar day at noon UTC. Brazil is UTC−3, so midnight UTC would show as the previous day.
+    /// </summary>
+    public static DateTime CalendarDay(DateOnly day)
+        => new(day.Year, day.Month, day.Day, 12, 0, 0, DateTimeKind.Utc);
 }

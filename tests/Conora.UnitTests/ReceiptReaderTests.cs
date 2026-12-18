@@ -36,7 +36,7 @@ public class ReceiptReaderTests
         Assert.Equal("Padaria Pão Dourado", reading.Name);
         Assert.Equal(ValidCnpj, reading.Cnpj);
         Assert.Equal(23.90m, reading.Amount);
-        Assert.Equal(new DateTime(2026, 11, 28, 0, 0, 0, DateTimeKind.Utc), reading.OccurredAt);
+        Assert.Equal(new DateTime(2026, 11, 28, 12, 0, 0, DateTimeKind.Utc), reading.OccurredAt);
         Assert.Equal(DateTimeKind.Utc, reading.OccurredAt!.Value.Kind);
         Assert.True(reading.Paid);
         Assert.True(reading.HasRequired);
@@ -57,7 +57,7 @@ public class ReceiptReaderTests
         Assert.Equal("PADARIA PAO DOURADO", reading.Name);
         Assert.Equal(ValidCnpj, reading.Cnpj);
         Assert.Equal(23.90m, reading.Amount);
-        Assert.Equal(new DateTime(2026, 11, 28, 0, 0, 0, DateTimeKind.Utc), reading.OccurredAt);
+        Assert.Equal(new DateTime(2026, 11, 28, 12, 0, 0, DateTimeKind.Utc), reading.OccurredAt);
         Assert.True(reading.HasRequired);
     }
 
@@ -76,7 +76,7 @@ public class ReceiptReaderTests
         Assert.Equal("Padaria Pão Dourado", reading.Name);
         Assert.Equal(ValidCnpj, reading.Cnpj);
         Assert.Equal(23.90m, reading.Amount);
-        Assert.Equal(new DateTime(2026, 11, 28, 0, 0, 0, DateTimeKind.Utc), reading.OccurredAt);
+        Assert.Equal(new DateTime(2026, 11, 28, 12, 0, 0, DateTimeKind.Utc), reading.OccurredAt);
         Assert.True(reading.HasRequired);
     }
 
@@ -143,7 +143,7 @@ public class ReceiptReaderTests
         // 03/12/2026 printed; the model answered March 12th.
         var reading = ReceiptReader.Interpret(Answer(dateText: "\"03/12/2026\"", date: "\"2026-03-12\""), Today);
 
-        Assert.Equal(new DateTime(2026, 12, 3, 0, 0, 0, DateTimeKind.Utc), reading.OccurredAt);
+        Assert.Equal(new DateTime(2026, 12, 3, 12, 0, 0, DateTimeKind.Utc), reading.OccurredAt);
     }
 
     [Fact]
@@ -162,7 +162,7 @@ public class ReceiptReaderTests
             Answer(type: "boleto", paid: "false", dateText: "\"15/12/2026\"", date: "\"2026-12-15\""), Today);
 
         Assert.False(reading.Paid);
-        Assert.Equal(new DateTime(2026, 12, 15, 0, 0, 0, DateTimeKind.Utc), reading.OccurredAt);
+        Assert.Equal(new DateTime(2026, 12, 15, 12, 0, 0, DateTimeKind.Utc), reading.OccurredAt);
     }
 
     [Fact]
@@ -248,7 +248,7 @@ public class ReceiptReaderTests
         Assert.Equal("strong", gemini.Requests[1].Models[0]);
         Assert.Equal("Padaria Pão Dourado", reading.Name);
         Assert.Equal(ValidCnpj, reading.Cnpj);
-        Assert.Equal(new DateTime(2026, 11, 28, 0, 0, 0, DateTimeKind.Utc), reading.OccurredAt);
+        Assert.Equal(new DateTime(2026, 11, 28, 12, 0, 0, DateTimeKind.Utc), reading.OccurredAt);
     }
 
     [Fact]
