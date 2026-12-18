@@ -85,8 +85,8 @@ public sealed class DomainExceptionHandler : IExceptionHandler
     }
 
     /// <summary>
-    /// Runs only after the failure row is stored. Posts when that row is an
-    /// unhandled 500 Erro interno during open onboarding.
+    /// Runs only after the failure row is stored. Posts when that row is a 5xx
+    /// during open onboarding. Validation, password and access stay in the log only.
     /// </summary>
     private async Task NotifyOnboardingAsync(
         IServiceProvider services,

@@ -30,14 +30,14 @@ public static class HealthFailure
     }
 
     /// <summary>
-    /// Unhandled failure only. The handler stores it as 500 Erro interno.
-    /// Mapped results (validation, business rule, password, token, access, 404, 409, 402, provider off)
-    /// are expected or have no engineering change, so they stay quiet.
+    /// Any server failure stored in the Saúde log. The title is not limited to Erro interno:
+    /// 503 and other 5xx ask for a correction too.
+    /// Validation, business rules, password, token, access and other 4xx stay quiet.
     /// </summary>
     public static bool NeedsEngineeringCorrection(int statusCode, string? title)
     {
         if (IsExpected(statusCode, title))
             return false;
-        return statusCode >= 500 && string.Equals(title?.Trim(), Internal, StringComparison.Ordinal);
+        return statusCode >= 500;
     }
 }

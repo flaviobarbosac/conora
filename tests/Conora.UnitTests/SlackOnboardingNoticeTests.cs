@@ -54,20 +54,45 @@ public class SlackOnboardingNoticeTests
     [InlineData(404, "Recurso não encontrado")]
     [InlineData(409, "Mês fechado")]
     [InlineData(402, "Conta bloqueada")]
-    [InlineData(503, "Google indisponível")]
-    [InlineData(503, "Apple indisponível")]
-    public void Known_outcomes_do_not_ask_for_an_engineering_fix(int status, string title)
+    public void Routine_outcomes_do_not_ask_for_an_engineering_fix(int status, string title)
     {
         Assert.False(HealthFailure.NeedsEngineeringCorrection(status, title));
         Assert.False(OnboardingAlert.ShouldPost(status, title));
     }
 
-    [Fact]
-    public void Only_an_unhandled_internal_error_asks_for_an_engineering_fix()
+    [Theory]
+    [InlineData(500, HealthFailure.Internal)]
+    [InlineData(500, "outro")]
+    [InlineData(503, "Google indisponível")]
+    [InlineData(503, "Apple indisponível")]
+    public void Server_failures_ask_for_an_engineering_fix(int status, string title)
     {
-        Assert.True(HealthFailure.NeedsEngineeringCorrection(500, HealthFailure.Internal));
-        Assert.True(OnboardingAlert.ShouldPost(500, HealthFailure.Internal));
-        Assert.False(OnboardingAlert.ShouldPost(500, "outro"));
+        Assert.True(HealthFailure.NeedsEngineeringCorrection(status, title));
+        Assert.True(OnboardingAlert.ShouldPost(status, title));
+    }
+
+    [Theory]
+    [InlineData("Video:stall:welcome", "Vídeo boas-vindas")]
+    [InlineData("Video:stall:welcome-catchup", "Vídeo boas-vindas")]
+    [InlineData("Video:stall:instructions", "Instruções iniciais")]
+    [InlineData("Video:stall:video", "Vídeo boas-vindas")]
+    public void Stuck_onboarding_video_is_a_correctable_error(string kind, string phase)
+    {
+        Assert.True(OnboardingAlert.TryVideoStall(kind, out var found, out var error));
+        Assert.Equal(phase, found);
+        Assert.Equal(OnboardingAlert.VideoStalled, error);
+    }
+
+    [Theory]
+    [InlineData("Video:stall")]
+    [InlineData("Video:yt153:welcome")]
+    [InlineData("Video:proxy:instructions")]
+    [InlineData("Video:noplay:welcome")]
+    [InlineData("Navigate")]
+    [InlineData("")]
+    public void Other_journey_rows_are_not_a_stuck_video(string kind)
+    {
+        Assert.False(OnboardingAlert.TryVideoStall(kind, out _, out _));
     }
 
     [Fact]
