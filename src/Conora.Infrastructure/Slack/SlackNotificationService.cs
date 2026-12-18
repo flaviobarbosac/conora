@@ -46,6 +46,24 @@ public sealed class SlackNotificationService : ISlackNotifier
             Texto: {notice.Text}{open}
             """;
 
+        return await PostAsync(text, "a new feedback", ct);
+    }
+
+    public async Task<bool> NotifyOnboardingIssueAsync(SlackOnboardingNotice notice, CancellationToken ct)
+    {
+        if (!_options.IsReady)
+        {
+            _logger.LogInformation("Slack webhook is empty; skipped onboarding notice for {User}.", notice.UserName);
+            return false;
+        }
+
+        var channel = string.IsNullOrWhiteSpace(_options.Channel) ? "canal do Conora" : _options.Channel.Trim();
+        var text = SlackTexts.OnboardingInterrupted(channel, notice.UserName, notice.Phase, notice.Error);
+        return await PostAsync(text, "an onboarding issue", ct);
+    }
+
+    private async Task<bool> PostAsync(string text, string kind, CancellationToken ct)
+    {
         using var response = await _http.PostAsJsonAsync(
             _options.WebhookUrl,
             new { text },
@@ -53,10 +71,27 @@ public sealed class SlackNotificationService : ISlackNotifier
             ct);
         if (!response.IsSuccessStatusCode)
         {
-            _logger.LogWarning("Slack webhook returned {StatusCode} for a new feedback.", (int)response.StatusCode);
+            _logger.LogWarning("Slack webhook returned {StatusCode} for {Kind}.", (int)response.StatusCode, kind);
             return false;
         }
 
         return true;
+    }
+}
+
+public static class SlackTexts
+{
+    public static string OnboardingInterrupted(string? channel, string? userName, string? phase, string? error)
+    {
+        var where = string.IsNullOrWhiteSpace(channel) ? "canal do Conora" : channel.Trim();
+        var name = string.IsNullOrWhiteSpace(userName) ? "Sem nome" : userName.Trim();
+        var step = string.IsNullOrWhiteSpace(phase) ? "Onboarding" : phase.Trim();
+        var problem = string.IsNullOrWhiteSpace(error) ? "Erro nesta fase." : error.Replace('\r', ' ').Replace('\n', ' ').Trim();
+        return $"""
+            Onboarding interrompido no Conora ({where})
+            Nome: {name}
+            Fase: {step}
+            Erro: {problem}
+            """;
     }
 }
