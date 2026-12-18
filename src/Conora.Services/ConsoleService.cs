@@ -143,12 +143,7 @@ public sealed class ConsoleService
             data.ErrorDays.Select(day => Metric(day.Day.ToString("yyyy-MM-dd"), day.Day.ToString("dd/MM"), day.Count, data.Errors30d)).ToList(),
             data.ErrorsByStatus.Select(row => Metric(row.StatusCode.ToString(), $"{row.StatusCode} {row.Title}", row.Count, data.Errors30d)).ToList(),
             data.ErrorsByArea.Select(row => Metric(row.Area, Label(AreaLabels, row.Area), row.Count, data.Errors30d)).ToList(),
-            data.ErrorRows.Select(row => new ConsoleErrorRowResponse(
-                row.Day.ToString("yyyy-MM-dd"),
-                row.StatusCode,
-                row.Title,
-                Label(AreaLabels, row.Area),
-                row.Count)).ToList(),
+            data.ErrorRows.Select(row => ErrorRow(row)).ToList(),
             data.Months.Select(month =>
             {
                 var without = Math.Max(0, month.Base - month.WithBudget);
@@ -176,8 +171,28 @@ public sealed class ConsoleService
             data.GrantedUsers,
             data.ExpiredUsers,
             data.LapsedUsers,
-            data.BlockedUsers);
+            data.BlockedUsers,
+            data.FailureClasses.Select(MapFailureClass).ToList());
     }
+
+    private static ConsoleFailureClassResponse MapFailureClass(ConsoleFailureClassRaw raw)
+        => new(
+            raw.Kind,
+            raw.Errors7d,
+            raw.Errors30d,
+            raw.ErrorDays.Select(day => Metric(day.Day.ToString("yyyy-MM-dd"), day.Day.ToString("dd/MM"), day.Count, raw.Errors30d)).ToList(),
+            raw.ErrorsByStatus.Select(row => Metric(row.StatusCode.ToString(), $"{row.StatusCode} {row.Title}", row.Count, raw.Errors30d)).ToList(),
+            raw.ErrorsByArea.Select(row => Metric(row.Area, Label(AreaLabels, row.Area), row.Count, raw.Errors30d)).ToList(),
+            raw.ErrorRows.Select(ErrorRow).ToList());
+
+    private static ConsoleErrorRowResponse ErrorRow(ConsoleErrorRowRaw row)
+        => new(
+            row.Day.ToString("yyyy-MM-dd"),
+            row.StatusCode,
+            row.Title,
+            Label(AreaLabels, row.Area),
+            row.Count,
+            row.Kind);
 
     private static ConsoleMetricResponse Metric(string key, string label, int count, int baseline)
         => new(key, label, count, baseline, Percent(count, baseline));
