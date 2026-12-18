@@ -40,7 +40,8 @@ public sealed record ConsoleReadModel(
     int GrantedUsers,
     int ExpiredUsers,
     int LapsedUsers,
-    int BlockedUsers);
+    int BlockedUsers,
+    IReadOnlyList<ConsoleFailureClassRaw> FailureClasses);
 
 public sealed record ConsoleMonthRaw(
     string CompetenceYm,
@@ -60,4 +61,13 @@ public sealed record ConsoleWeekRaw(DateOnly WeekStart, int Signups, int Active,
 public sealed record ConsoleDayRaw(DateOnly Day, int Count);
 public sealed record ConsoleStatusRaw(int StatusCode, string Title, int Count);
 public sealed record ConsoleAreaRaw(string Area, int Count);
-public sealed record ConsoleErrorRowRaw(DateOnly Day, int StatusCode, string Title, string Area, int Count);
+public sealed record ConsoleErrorRowRaw(DateOnly Day, int StatusCode, string Title, string Area, int Count, string Kind);
+
+public sealed record ConsoleFailureClassRaw(
+    string Kind,
+    int Errors7d,
+    int Errors30d,
+    IReadOnlyList<ConsoleDayRaw> ErrorDays,
+    IReadOnlyList<ConsoleStatusRaw> ErrorsByStatus,
+    IReadOnlyList<ConsoleAreaRaw> ErrorsByArea,
+    IReadOnlyList<ConsoleErrorRowRaw> ErrorRows);

@@ -153,6 +153,13 @@ public sealed class ConsoleRepository : IConsoleRepository
 
         var weeks = Weeks(weekStart, users, hits, budgetCreated.Where(r => active.Contains(r.UsuarioId)), closes.Where(r => active.Contains(r.UsuarioId)), failures);
         var recent = failures.Where(f => f.OccurredAt >= since30).ToList();
+        var correction = recent.Where(f => RequestFailureClassifier.Classify(f.StatusCode, f.Title) == RequestFailureClassifier.Correction).ToList();
+        var expected = recent.Where(f => RequestFailureClassifier.Classify(f.StatusCode, f.Title) == RequestFailureClassifier.Expected).ToList();
+        var failureClasses = new List<ConsoleFailureClassRaw>
+        {
+            FailureClass(RequestFailureClassifier.Correction, correction, since7, now),
+            FailureClass(RequestFailureClassifier.Expected, expected, since7, now)
+        };
         var months = await HistoryAsync(historyYms, users, cells, failures, ct);
         var access = await CountAccessAsync(users, now, ct);
 
@@ -187,27 +194,17 @@ public sealed class ConsoleRepository : IConsoleRepository
             features,
             weeks,
             ErrorDays(recent, now),
-            recent.GroupBy(f => (f.StatusCode, f.Title))
-                .Select(g => new ConsoleStatusRaw(g.Key.StatusCode, g.Key.Title, g.Count()))
-                .OrderByDescending(g => g.Count)
-                .ToList(),
-            recent.GroupBy(f => f.Area)
-                .Select(g => new ConsoleAreaRaw(g.Key, g.Count()))
-                .OrderByDescending(g => g.Count)
-                .ToList(),
-            recent.GroupBy(f => (Day: DateOnly.FromDateTime(f.OccurredAt), f.StatusCode, f.Title, f.Area))
-                .Select(g => new ConsoleErrorRowRaw(g.Key.Day, g.Key.StatusCode, g.Key.Title, g.Key.Area, g.Count()))
-                .OrderByDescending(g => g.Day)
-                .ThenByDescending(g => g.Count)
-                .Take(40)
-                .ToList(),
+            ByStatus(recent),
+            ByArea(recent),
+            ErrorRows(recent),
             months,
             access.Trial,
             access.Paying,
             access.Granted,
             access.Expired,
             access.Lapsed,
-            access.Blocked);
+            access.Blocked,
+            failureClasses);
     }
 
     private async Task<List<ConsoleMonthRaw>> HistoryAsync(
@@ -508,6 +505,42 @@ public sealed class ConsoleRepository : IConsoleRepository
 
         return weeks;
     }
+
+    private static ConsoleFailureClassRaw FailureClass(string kind, IReadOnlyList<FailureRow> rows, DateTime since7, DateTime now)
+        => new(
+            kind,
+            rows.Count(row => row.OccurredAt >= since7),
+            rows.Count,
+            ErrorDays(rows, now),
+            ByStatus(rows),
+            ByArea(rows),
+            ErrorRows(rows, kind));
+
+    private static List<ConsoleStatusRaw> ByStatus(IReadOnlyList<FailureRow> rows)
+        => rows.GroupBy(row => (row.StatusCode, row.Title))
+            .Select(group => new ConsoleStatusRaw(group.Key.StatusCode, group.Key.Title, group.Count()))
+            .OrderByDescending(group => group.Count)
+            .ToList();
+
+    private static List<ConsoleAreaRaw> ByArea(IReadOnlyList<FailureRow> rows)
+        => rows.GroupBy(row => row.Area)
+            .Select(group => new ConsoleAreaRaw(group.Key, group.Count()))
+            .OrderByDescending(group => group.Count)
+            .ToList();
+
+    private static List<ConsoleErrorRowRaw> ErrorRows(IReadOnlyList<FailureRow> rows, string? kind = null)
+        => rows.GroupBy(row => (Day: DateOnly.FromDateTime(row.OccurredAt), row.StatusCode, row.Title, row.Area))
+            .Select(group => new ConsoleErrorRowRaw(
+                group.Key.Day,
+                group.Key.StatusCode,
+                group.Key.Title,
+                group.Key.Area,
+                group.Count(),
+                kind ?? RequestFailureClassifier.Classify(group.Key.StatusCode, group.Key.Title)))
+            .OrderByDescending(group => group.Day)
+            .ThenByDescending(group => group.Count)
+            .Take(40)
+            .ToList();
 
     private static List<ConsoleDayRaw> ErrorDays(IReadOnlyList<FailureRow> failures, DateTime now)
     {

@@ -30,7 +30,17 @@ public sealed record ConsoleKpisResponse(
     int GrantedUsers,
     int ExpiredUsers,
     int LapsedUsers,
-    int BlockedUsers);
+    int BlockedUsers,
+    IReadOnlyList<ConsoleFailureClassResponse> FailureClasses);
+
+public sealed record ConsoleFailureClassResponse(
+    string Kind,
+    int Errors7d,
+    int Errors30d,
+    IReadOnlyList<ConsoleMetricResponse> ErrorDays,
+    IReadOnlyList<ConsoleMetricResponse> ErrorsByStatus,
+    IReadOnlyList<ConsoleMetricResponse> ErrorsByArea,
+    IReadOnlyList<ConsoleErrorRowResponse> ErrorRows);
 
 public sealed record ConsoleMonthResponse(
     string CompetenceYm,
@@ -56,4 +66,4 @@ public sealed record ConsoleFeatureResponse(string Key, string Label, int Users,
 
 public sealed record ConsoleWeekResponse(string WeekStart, int Signups, int Active, int Budgets, int Closes, int Errors);
 
-public sealed record ConsoleErrorRowResponse(string Day, int StatusCode, string Title, string Area, int Count);
+public sealed record ConsoleErrorRowResponse(string Day, int StatusCode, string Title, string Area, int Count, string Kind);
