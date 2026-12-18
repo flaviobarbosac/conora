@@ -4,9 +4,11 @@ public interface IConsoleRepository
 {
     Task<ConsoleReadModel> ReadAsync(CancellationToken ct);
 
-    /// <summary>Last 30 days of Journey audit breadcrumbs for free-tier retention.</summary>
+    /// <summary>Last 30 days of journey screens and business audit actions, capped at 200 people.</summary>
     Task<IReadOnlyList<JourneyAbandonmentReadModel>> ListJourneyAbandonmentAsync(CancellationToken ct);
 }
+
+public sealed record JourneyTimelineReadModel(DateTime At, string Kind, string? Path);
 
 public sealed record JourneyAbandonmentReadModel(
     Guid UsuarioId,
@@ -18,4 +20,5 @@ public sealed record JourneyAbandonmentReadModel(
     string? LastPath,
     bool HasEntry,
     bool OnboardingCompleted,
-    IReadOnlyList<string> PathTrail);
+    IReadOnlyList<string> PathTrail,
+    IReadOnlyList<JourneyTimelineReadModel> Timeline);
