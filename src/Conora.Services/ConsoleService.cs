@@ -77,7 +77,8 @@ public sealed class ConsoleService
             r.LastPath,
             r.HasEntry,
             r.OnboardingCompleted,
-            r.PathTrail)).ToList();
+            r.PathTrail,
+            r.Timeline.Select(step => new JourneyTimelineStep(step.At, step.Kind, step.Path)).ToList())).ToList();
     }
 
     public async Task<ConsoleKpisResponse> GetAsync(CancellationToken ct)

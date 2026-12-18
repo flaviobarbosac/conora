@@ -555,18 +555,22 @@ public sealed class ConsoleRepository : IConsoleRepository
             .ToListAsync(ct);
         var entrySet = withEntry.ToHashSet();
 
+        var journeyHits = new Dictionary<Guid, List<TimelineHit>>();
         var rows = new List<JourneyAbandonmentReadModel>(byUser.Count);
         foreach (var group in byUser)
         {
             if (!userMap.TryGetValue(group.Key, out var user))
                 continue;
             var ordered = group.OrderBy(e => e.TimestampUtc).ToList();
+            var hits = ordered
+                .Select(item => new TimelineHit(item.TimestampUtc, item.Action, PathFromDetails(item.DetailsJson)))
+                .ToList();
+            journeyHits[user.Id] = hits;
             var trail = new List<string>();
-            foreach (var item in ordered)
+            foreach (var hit in hits)
             {
-                var path = PathFromDetails(item.DetailsJson);
-                if (!string.IsNullOrWhiteSpace(path) && (trail.Count == 0 || trail[^1] != path))
-                    trail.Add(path);
+                if (!string.IsNullOrWhiteSpace(hit.Path) && (trail.Count == 0 || trail[^1] != hit.Path))
+                    trail.Add(hit.Path);
                 if (trail.Count >= 40)
                     break;
             }
@@ -583,10 +587,58 @@ public sealed class ConsoleRepository : IConsoleRepository
                 trail.LastOrDefault(),
                 entrySet.Contains(user.Id),
                 user.OnboardingCompleted,
-                trail));
+                trail,
+                []));
         }
 
-        return rows.OrderByDescending(r => r.LastSeenAt).Take(200).ToList();
+        var selected = rows.OrderByDescending(r => r.LastSeenAt).Take(200).ToList();
+        if (selected.Count == 0)
+            return [];
+
+        var selectedIds = selected.Select(r => r.UsuarioId).ToList();
+        var business = await _db.AuditEvents.IgnoreQueryFilters().AsNoTracking()
+            .Where(e => e.DeletedAt == null
+                        && e.TimestampUtc >= since
+                        && selectedIds.Contains(e.UsuarioId)
+                        && e.EntityName != "Journey"
+                        && e.EntityName != "Gemini"
+                        && e.EntityName != "Ian"
+                        && e.Action != "PushSent")
+            .Select(e => new { e.UsuarioId, e.Action, e.TimestampUtc })
+            .ToListAsync(ct);
+        var businessByUser = business
+            .GroupBy(e => e.UsuarioId)
+            .ToDictionary(
+                g => g.Key,
+                g => (IReadOnlyList<TimelineHit>)g.Select(e => new TimelineHit(e.TimestampUtc, e.Action, null)).ToList());
+
+        return selected
+            .Select(row => row with
+            {
+                Timeline = BuildTimeline(
+                    journeyHits[row.UsuarioId],
+                    businessByUser.GetValueOrDefault(row.UsuarioId) ?? [])
+            })
+            .ToList();
+    }
+
+    private readonly record struct TimelineHit(DateTime At, string Kind, string? Path);
+
+    private static IReadOnlyList<JourneyTimelineReadModel> BuildTimeline(
+        IReadOnlyList<TimelineHit> journey,
+        IReadOnlyList<TimelineHit> business)
+    {
+        var steps = new List<JourneyTimelineReadModel>(journey.Count + business.Count);
+        foreach (var hit in journey)
+            steps.Add(new JourneyTimelineReadModel(hit.At, hit.Kind, hit.Path));
+        foreach (var hit in business)
+            steps.Add(new JourneyTimelineReadModel(hit.At, hit.Kind, null));
+        steps.Sort(static (a, b) =>
+        {
+            var byTime = a.At.CompareTo(b.At);
+            return byTime != 0 ? byTime : string.Compare(a.Kind, b.Kind, StringComparison.Ordinal);
+        });
+        return steps;
     }
 
     private static string? PathFromDetails(string detailsJson)
