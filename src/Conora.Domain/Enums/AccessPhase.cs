@@ -13,6 +13,6 @@ public enum AccessPhase
     Expired = 3,
     /// <summary>Past the tasting without a plan: only the plans screen.</summary>
     Blocked = 4,
-    /// <summary>Console grant: full product until a date, or with no end. Duo and Família invites stay out.</summary>
+    /// <summary>Console grant: full product until a date, or with no end. Duo and Família invites follow the stored plan.</summary>
     Granted = 5
 }
