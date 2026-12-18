@@ -133,8 +133,11 @@ public class PlanAccessTests
         Assert.False(PlanCatalog.IsSellable(PlanKind.Yearly14990));
         Assert.Equal(0, PlanCatalog.MaxExtraMembers(PlanTier.Individual));
         Assert.Equal(PlanTier.Individual, PlanService.FamilySeatTier(AccessPhase.Trial, PlanTier.FamilyPlus));
-        Assert.Equal(PlanTier.Individual, PlanService.FamilySeatTier(AccessPhase.Granted, PlanTier.Family));
+        Assert.Equal(PlanTier.Individual, PlanService.FamilySeatTier(AccessPhase.Granted, PlanTier.Individual));
+        Assert.Equal(PlanTier.Family, PlanService.FamilySeatTier(AccessPhase.Granted, PlanTier.Family));
+        Assert.Equal(PlanTier.FamilyPlus, PlanService.FamilySeatTier(AccessPhase.Granted, PlanTier.FamilyPlus));
         Assert.Equal(PlanTier.Family, PlanService.FamilySeatTier(AccessPhase.Subscribed, PlanTier.Family));
+        Assert.Equal(PlanTier.FamilyPlus, PlanService.FamilySeatTier(AccessPhase.Subscribed, PlanTier.FamilyPlus));
         Assert.True(PlanService.HasFullAccess(new AccessSnapshot(
             AccessPolicy.Evaluate(Created, null, Created.AddDays(1), isTrainingStudent: false),
             null, false, false, false)));

@@ -149,10 +149,21 @@ public sealed class PlanService
     public static bool HasFullAccess(AccessSnapshot access)
         => access.State.Phase is AccessPhase.Subscribed or AccessPhase.Trial or AccessPhase.Granted;
 
-    /// <summary>Duo and Família seats exist only on an active paid plan. Trial and a console grant stay Individual.</summary>
+    /// <summary>
+    /// Duo and Família seats follow the plan stored on the account.
+    /// A console concession does not downgrade them to Individual. Trial still has no invites.
+    /// </summary>
+    /// <remarks>
+    /// Família anual (<c>FamilyPlusYearly</c>) and Duo (<c>FamilyYearly</c> / <c>FamilyMonthly</c>)
+    /// are stored the same way for a console grant and for a paid subscription. The grant also marks
+    /// the account as an open-ended concession. That mark stays on the account. The invite check
+    /// ignores it and uses the stored plan, so the members e-mail field and QR code stay available
+    /// on both paths.
+    /// </remarks>
     public static PlanTier FamilySeatTier(AccessPhase phase, PlanTier? subscribedTier)
-        => phase == AccessPhase.Subscribed && subscribedTier is PlanTier tier
-            ? tier
+        => phase is AccessPhase.Subscribed or AccessPhase.Granted
+           && subscribedTier is PlanTier.Family or PlanTier.FamilyPlus
+            ? subscribedTier.Value
             : PlanTier.Individual;
 
     /// <summary>Blocks writes only when the account is blocked. Free tier still writes limited data.</summary>
